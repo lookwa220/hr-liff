@@ -35,14 +35,21 @@
     </div>
   </header>
 
-  <main class="flex-1 max-w-5xl w-full mx-auto p-3 sm:p-5 flex flex-col gap-3">
-    <!-- Toolbar: Mode + Engine + Language + Start/Stop -->
-    <section class="p-3 sm:p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3 shadow-lg">
+  <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-4 flex flex-col gap-3">
+    <!-- Toolbar: Mode + Layout + Screen Vision + Language + Start/Stop -->
+    <section class="p-3 sm:p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2.5 shadow-lg">
       <div class="flex flex-wrap items-center gap-2">
         <!-- Studio Mode -->
         <div class="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
           <button type="button" id="btnModeTranslate" onclick="switchStudioMode('translate')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white transition">🌐 ล่ามแปลสด (TH ↔ JP / EN)</button>
           <button type="button" id="btnModeTranscribe" onclick="switchStudioMode('transcribe')" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">📝 ถอดเสียงสด (Transcribe)</button>
+        </div>
+
+        <!-- Layout Switcher (Split Screen TV vs Full Subtitle vs Full Decision Board) -->
+        <div class="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+          <button type="button" id="btnLayoutSplit" onclick="setStudioLayoutMode('split')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-teal-600 text-white transition">📺 จอคู่ (ซับ+มติ TH/JP)</button>
+          <button type="button" id="btnLayoutSubtitle" onclick="setStudioLayoutMode('subtitle')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition">💬 ซับเต็มจอ</button>
+          <button type="button" id="btnLayoutBoard" onclick="setStudioLayoutMode('board')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition">📋 ทวนมติเต็มจอ</button>
         </div>
 
         <!-- Language Controls (translate mode) -->
@@ -53,13 +60,13 @@
             <option value="th">🇹🇭 แปลเสียง ➔ ภาษาไทย (TH)</option>
             <option value="en">🇬🇧 แปลเสียง ➔ ภาษาอังกฤษ (EN)</option>
           </select>
-          <button type="button" onclick="swapStudioLang()" class="px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/35 border border-indigo-400/30 text-xs font-bold text-indigo-200 transition">⇄ สลับโหมด (2 ทาง / TH / JP)</button>
+          <button type="button" onclick="swapStudioLang()" class="px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/35 border border-indigo-400/30 text-xs font-bold text-indigo-200 transition">⇄ สลับโหมด</button>
         </div>
 
         <button type="button" id="btnStudioMicAction" onclick="toggleStudioRunning()" class="ml-auto px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold shadow transition">🎙️ เริ่มเปิดไมโครโฟน</button>
       </div>
 
-      <!-- Engine Selector + Output Mode + Font Size -->
+      <!-- Engine Selector + Output Mode + Screen Share Vision + Font Size -->
       <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
         <div id="engineControlCluster" class="flex flex-wrap items-center gap-2">
           <label for="studioEngineSelect" class="text-[11px] font-bold text-slate-400">สมอง AI:</label>
@@ -70,8 +77,14 @@
         </div>
 
         <div id="outputModeCluster" class="flex flex-wrap items-center gap-1.5">
-          <button type="button" id="btnOutVoiceSub" onclick="setStudioVoiceOut(true)" class="px-3 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-bold transition">🔊 + 💬 เสียงพูด + ซับไตเติล</button>
-          <button type="button" id="btnOutSubOnly" onclick="setStudioVoiceOut(false)" class="px-3 py-1 rounded-lg bg-slate-800 text-slate-300 border border-slate-700 text-[11px] font-bold transition">💬 ซับไตเติลอย่างเดียว (ปิดเสียง)</button>
+          <button type="button" id="btnOutVoiceSub" onclick="setStudioVoiceOut(true)" class="px-3 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-bold transition">🔊 + 💬 เสียงพูด + ซับ</button>
+          <button type="button" id="btnOutSubOnly" onclick="setStudioVoiceOut(false)" class="px-3 py-1 rounded-lg bg-slate-800 text-slate-300 border border-slate-700 text-[11px] font-bold transition">💬 ซับอย่างเดียว</button>
+        </div>
+
+        <!-- Screen Share Vision & Snapshot -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" id="btnStudioScreenShare" onclick="toggleStudioScreenShare()" class="px-3 py-1 rounded-lg bg-sky-600/90 hover:bg-sky-500 text-white text-[11px] font-bold transition">🖥️ แชร์หน้าจอให้ AI เห็น (Excel/Drawing)</button>
+          <button type="button" id="btnStudioScreenCapture" onclick="captureScreenToMinutes()" class="hidden px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold shadow transition">📸 แคปหน้าจอแนบบันทึก</button>
         </div>
 
         <div class="flex items-center gap-1.5 text-[11px]">
@@ -80,6 +93,23 @@
           <button type="button" onclick="setCinemaFontSize('lg')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold">ใหญ่</button>
           <button type="button" onclick="setCinemaFontSize('xl')" class="px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-200 font-bold">จอทีวี XL</button>
         </div>
+      </div>
+
+      <!-- Active Speaker / Company Side + Glossary Badge -->
+      <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800/80 text-[11px]">
+        <div class="flex items-center gap-1.5 flex-1 min-w-[230px]">
+          <span class="font-bold text-slate-300 shrink-0">🗣️ ผู้พูด / ฝั่งบริษัทขณะนี้:</span>
+          <select id="studioSpeakerTagSelect" onchange="onChangeStudioActiveSpeaker()" class="flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-[11px] font-bold text-amber-200 outline-none">
+            <option value="">🤖 อัตโนมัติ (แยกตามภาษา ผู้พูด 1 / ญี่ปุ่น)</option>
+          </select>
+        </div>
+        <span id="studioGlossaryStatusPill" class="px-2.5 py-1 rounded-full bg-teal-950/80 border border-teal-500/40 text-teal-200 text-[10px] font-bold">📚 คลังศัพท์พร้อม: 0 คำ</span>
+        <span id="studioScreenShareBadge" class="hidden px-2.5 py-1 rounded-full bg-sky-950/90 border border-sky-400/40 text-sky-200 text-[10px] font-bold">👁️ AI กำลังมองหน้าจอ</span>
+      </div>
+
+      <!-- External Guest Safe Mode Banner -->
+      <div id="externalSafeModeBanner" class="hidden px-3 py-2 rounded-xl bg-purple-950/80 border border-purple-400/50 text-purple-100 text-[11px] font-bold flex items-center justify-between gap-2">
+        <span id="externalSafeModeText">🛡️ โหมดประชุมร่วมบริษัทภายนอก — ซ่อนระบบค้นข้อมูลภายในโรงงานบนจอ TV อัตโนมัติ</span>
       </div>
 
       <!-- Permanent Mic Diagnostics Bar: Selector + Live VU Meter + 3s Loopback Test -->
@@ -121,49 +151,105 @@
       </div>
     </section>
 
+    <!-- Screen Share Live Mini Preview + Quick Capture -->
+    <div id="screenSharePreviewBar" class="hidden p-2.5 rounded-2xl bg-sky-950/60 border border-sky-500/40 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <video id="studioScreenVideo" autoplay muted playsinline class="w-28 h-16 rounded-lg bg-black object-contain border border-sky-400/40 shrink-0"></video>
+        <div class="min-w-0">
+          <div class="text-xs font-bold text-sky-200">👁️ AI กำลังมองเห็นหน้าจอที่คุณแชร์ควบคู่กับเสียงพูด</div>
+          <div id="screenVisionLastSent" class="text-[10px] text-slate-300">จะส่งภาพให้ AI อัตโนมัติทุกจังหวะที่พูด (Excel / PDF Drawing / สไลด์)</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" onclick="captureScreenToMinutes()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow transition">📸 แคปหน้าจอนี้แนบบันทึก</button>
+        <button type="button" onclick="stopStudioScreenShare()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition">หยุดแชร์</button>
+      </div>
+    </div>
+
     <!-- Click-to-start fallback banner (if browser requires explicit gesture inside popup) -->
     <div id="gesturePromptBanner" class="hidden p-4 rounded-2xl bg-gradient-to-r from-indigo-900/90 to-teal-900/90 border border-indigo-400/50 text-center space-y-2 shadow-xl">
       <p class="text-xs sm:text-sm font-bold text-white">พร้อมเชื่อมต่อไมโครโฟนและ Gemini Live AI แล้ว — กดปุ่มด้านล่าง 1 ครั้งเพื่ออนุญาตไมค์และเสียง</p>
       <button type="button" onclick="startStudioSession()" class="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg animate-pulse transition">🎙️ คลิก 1 ครั้งเพื่อเปิดไมโครโฟนเริ่มแปลสด</button>
     </div>
 
-    <!-- Cinema Live Subtitle Stage (Separated: What AI Hears vs Translated Subtitle) -->
-    <section id="cinemaStage" class="rounded-3xl bg-black border border-indigo-500/30 p-4 sm:p-6 flex flex-col justify-center items-center gap-3 shadow-2xl relative overflow-hidden">
-      <div class="w-full max-w-4xl flex items-center justify-between text-[11px] text-slate-400">
+    <!-- MAIN COMMAND CENTER GRID (Split Screen: Left Cinema Subtitles | Right Bilingual TH+JP Decision Board) -->
+    <div id="studioCommandGrid" class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+      <!-- LEFT: Cinema Live Subtitle Stage -->
+      <section id="cinemaStage" class="lg:col-span-7 rounded-3xl bg-black border border-indigo-500/30 p-4 sm:p-5 flex flex-col justify-center gap-3 shadow-2xl relative overflow-hidden">
+        <div class="w-full flex items-center justify-between text-[11px] text-slate-400">
+          <div class="flex items-center gap-2">
+            <span id="cinemaLiveDot" class="w-2.5 h-2.5 rounded-full bg-slate-600 inline-block"></span>
+            <span id="cinemaModeTag" class="font-bold uppercase tracking-wider">CINEMA LIVE SUBTITLE</span>
+          </div>
+          <span id="cinemaEngineTag" class="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-[10px] font-bold text-teal-300">Gemini 3.8 Live</span>
+        </div>
+
+        <!-- Panel 1: What AI Actually Hears -->
+        <div class="w-full rounded-2xl bg-slate-900/90 border border-teal-500/35 p-3 sm:p-4 text-left space-y-1">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-extrabold text-teal-300">👂 สิ่งที่ AI ได้ยินจากไมค์ (เสียงต้นทาง)</span>
+            <span id="cinemaHeardStatus" class="text-[10px] text-slate-400">รอรับเสียงพูดภาษาไทย / ญี่ปุ่น...</span>
+          </div>
+          <div id="cinemaSrcText" class="text-sm sm:text-base text-white font-semibold min-h-[26px] leading-relaxed">รอรับเสียงพูดจากไมโครโฟน...</div>
+        </div>
+
+        <!-- Panel 2: Translated Subtitle Output -->
+        <div class="w-full rounded-2xl bg-indigo-950/40 border border-amber-400/35 p-4 sm:p-6 text-center space-y-1.5 flex-1 flex flex-col justify-center">
+          <div class="flex items-center justify-center gap-2">
+            <span class="text-[11px] font-extrabold text-indigo-200">🌐 คำแปลล่าม AI (ซับไตเติลสด)</span>
+            <span id="cinemaTargetBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-200 font-bold">🇯🇵 ภาษาญี่ปุ่น</span>
+          </div>
+          <div id="cinemaOutText" class="text-2xl sm:text-4xl font-extrabold text-amber-300 subtitle-glow leading-snug tracking-wide transition-all min-h-[44px]">พร้อมแสดงซับไตเติลภาษาญี่ปุ่น / ไทยแบบเรียลไทม์</div>
+        </div>
+      </section>
+
+      <!-- RIGHT: Live Rolling Bilingual Decision Board (TH + JP) -->
+      <section id="liveDecisionBoardSection" class="lg:col-span-5 rounded-3xl bg-slate-900 border border-teal-500/35 p-3.5 sm:p-4 flex flex-col gap-2.5 shadow-xl min-h-[300px]">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">
+          <div>
+            <h2 class="text-xs sm:text-sm font-extrabold text-teal-300">📋 กระดานมติสด 2 ภาษา (Live Decision Board)</h2>
+            <p id="liveBoardStatusText" class="text-[10px] text-slate-400">สกัดมติ + งานมอบหมาย TH / JP อัตโนมัติทุก ~3 นาที</p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" id="btnRefreshLiveBoard" onclick="refreshLiveDecisionBoard(true)" class="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-[11px] font-bold transition">⚡ อัปเดตมติ</button>
+            <button type="button" onclick="pushBoardToOpener(true)" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold transition">📥 ส่งลงบันทึก</button>
+          </div>
+        </div>
+
+        <div id="liveDecisionBoardContent" class="flex-1 max-h-[360px] overflow-y-auto space-y-2.5 text-xs pr-1">
+          <div class="text-slate-500 text-center py-10 space-y-1">
+            <div>ยังไม่มีมติที่สกัดระหว่างประชุม</div>
+            <div class="text-[10px]">คุยไปสักครู่ระบบจะสกัดขึ้นฝั่งขวาอัตโนมัติ (หรือกด "⚡ อัปเดตมติ")</div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Live Factory Data Lookup (Auto-Hidden when External Parties are present!) -->
+    <section id="studioFactoryLookupSection" class="rounded-2xl bg-slate-900 border border-sky-500/30 p-3 sm:p-4 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2">
-          <span id="cinemaLiveDot" class="w-2.5 h-2.5 rounded-full bg-slate-600 inline-block"></span>
-          <span id="cinemaModeTag" class="font-bold uppercase tracking-wider">CINEMA LIVE SUBTITLE</span>
+          <span class="text-xs font-extrabold text-sky-300">🔍 ผู้ช่วยค้นข้อมูลโรงงานสด (Operational Data — ปิดราคา/ข้อมูลบุคคล HR อัตโนมัติ)</span>
         </div>
-        <span id="cinemaEngineTag" class="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-[10px] font-bold text-teal-300">Gemini 3.8 Live</span>
-      </div>
-
-      <!-- Panel 1: What AI Actually Hears -->
-      <div class="w-full max-w-4xl rounded-2xl bg-slate-900/90 border border-teal-500/35 p-3 sm:p-4 text-left space-y-1">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-[11px] font-extrabold text-teal-300">👂 สิ่งที่ AI ได้ยินจากไมค์ของคุณ (เสียงต้นทาง)</span>
-          <span id="cinemaHeardStatus" class="text-[10px] text-slate-400">รอรับเสียงพูดภาษาไทย / ญี่ปุ่น...</span>
+        <div class="flex items-center gap-1.5">
+          <input type="text" id="studioLookupInput" onkeydown="if(event.key==='Enter'){event.preventDefault();requestStudioFactoryLookup();}" placeholder="พิมพ์รหัสพาร์ท, เครื่องจักร, คำค้น..." class="w-48 sm:w-64 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white outline-none focus:ring-1 focus:ring-sky-500">
+          <button type="button" onclick="requestStudioFactoryLookup()" class="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition">ค้นด่วน</button>
         </div>
-        <div id="cinemaSrcText" class="text-sm sm:text-base text-white font-semibold min-h-[26px] leading-relaxed">รอรับเสียงพูดจากไมโครโฟน...</div>
       </div>
-
-      <!-- Panel 2: Translated Subtitle Output -->
-      <div class="w-full max-w-4xl rounded-2xl bg-indigo-950/40 border border-amber-400/35 p-4 sm:p-6 text-center space-y-1.5">
-        <div class="flex items-center justify-center gap-2">
-          <span class="text-[11px] font-extrabold text-indigo-200">🌐 คำแปลล่าม AI (ซับไตเติลสด)</span>
-          <span id="cinemaTargetBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-200 font-bold">🇯🇵 ภาษาญี่ปุ่น</span>
-        </div>
-        <div id="cinemaOutText" class="text-2xl sm:text-4xl font-extrabold text-amber-300 subtitle-glow leading-snug tracking-wide transition-all min-h-[44px]">พร้อมแสดงซับไตเติลภาษาญี่ปุ่น / ไทยแบบเรียลไทม์</div>
+      <div id="studioDetectedChips" class="flex flex-wrap gap-1.5 items-center text-[11px]">
+        <span class="text-[10px] text-slate-500">ปุ่มลัดพาร์ท/เครื่องจักรที่ AI ได้ยินระหว่างคุยจะเด้งขึ้นมาที่นี่อัตโนมัติ...</span>
       </div>
+      <div id="studioLookupResultBox" class="hidden p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2 text-xs max-h-60 overflow-y-auto"></div>
     </section>
 
-    <!-- Rolling Bilingual Feed -->
+    <!-- Rolling Bilingual Feed with Timestamps & Speaker Labels -->
     <section class="flex-1 rounded-2xl bg-slate-900 border border-slate-800 p-3 sm:p-4 flex flex-col gap-2 min-h-[170px]">
       <div class="flex items-center justify-between gap-2">
-        <h2 class="text-xs font-bold text-slate-300">💬 ประวัติซับไตเติล & บทสนทนาล่าสุด (ซิงค์กลับหน้าบันทึกประชุมอัตโนมัติ)</h2>
+        <h2 class="text-xs font-bold text-slate-300">🕒 ประวัติคำพูดตามเวลาจริง & ซับไตเติล (ซิงค์กลับหน้าบันทึกประชุมอัตโนมัติ)</h2>
         <button type="button" onclick="copyStudioFeed()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-200 transition">📋 คัดลอกข้อความ</button>
       </div>
       <div id="studioFeedList" class="flex-1 max-h-56 overflow-y-auto space-y-2 text-xs pr-1">
-        <div class="text-slate-500 text-center py-6">คำพูดและคำแปลจะปรากฏเรียงตามลำดับที่นี่</div>
+        <div class="text-slate-500 text-center py-6">คำพูด เวลาจริง และคำแปลจะปรากฏเรียงตามลำดับที่นี่</div>
       </div>
     </section>
   </main>
@@ -205,7 +291,29 @@
       peakRmsSinceStart: 0,
       feedLines: [],
       cinemaSize: 'lg',
-      autoStartAttempted: false
+      autoStartAttempted: false,
+      meetingTitle: '',
+      glossary: [],
+      attendees: [],
+      externalParties: [],
+      partHints: [],
+      machineHints: [],
+      turnLog: [],
+      speakerCounter: { th: 0, ja: 0 },
+      activeManualSpeaker: '',
+      resumptionHandle: '',
+      compressionFallbackUsed: false,
+      layoutMode: 'split',
+      screenStream: null,
+      screenVideoEl: null,
+      lastScreenSentAt: 0,
+      lastScreenThumbB64: '',
+      boardTimer: null,
+      lastBoardUpdatedAt: 0,
+      lastBoardTurnCount: 0,
+      boardRefreshing: false,
+      boardData: { decisions: [], actions: [] },
+      detectedEntityChips: []
     };
 
     function escHtml_(s) {
@@ -216,6 +324,121 @@
         .replace(/"/g, '&quot;');
     }
 
+    function hasExternalParties_() {
+      return Array.isArray(studio.externalParties) && studio.externalParties.length > 0;
+    }
+
+    function formatClockTime_(d) {
+      const dt = d instanceof Date ? d : new Date();
+      return String(dt.getHours()).padStart(2, '0') + ':' +
+        String(dt.getMinutes()).padStart(2, '0') + ':' +
+        String(dt.getSeconds()).padStart(2, '0');
+    }
+
+    function formatElapsedMmSs_(sec) {
+      const s = Math.max(0, parseInt(sec, 10) || 0);
+      return '+' + String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+    }
+
+    function refreshSpeakerDropdown_() {
+      const sel = document.getElementById('studioSpeakerTagSelect');
+      if (!sel) return;
+      const prev = studio.activeManualSpeaker || sel.value;
+      let html = '<option value="">🤖 อัตโนมัติ (แยกตามภาษา ผู้พูด 1 / ญี่ปุ่น)</option>';
+      if (hasExternalParties_()) {
+        html += '<option value="PARTY::🏭 ฝั่ง Minamida">🏭 ฝั่ง Minamida</option>';
+        studio.externalParties.forEach(ep => {
+          const pName = ep.partyName || ep.name || '';
+          if (!pName) return;
+          const icon = ep.partyType === 'SUPPLIER' ? '🔧' : '🏢';
+          const lbl = `${icon} ฝั่ง ${pName}`;
+          html += `<option value="PARTY::${escHtml_(lbl)}">${escHtml_(lbl)}</option>`;
+        });
+      }
+      if (Array.isArray(studio.attendees) && studio.attendees.length > 0) {
+        studio.attendees.forEach(a => {
+          const nm = a.name || a.code || '';
+          if (!nm) return;
+          const lbl = a.dept ? `${nm} (${a.dept})` : nm;
+          html += `<option value="EMP::${escHtml_(a.code || nm)}::${escHtml_(lbl)}">👤 ${escHtml_(lbl)}</option>`;
+        });
+      }
+      sel.innerHTML = html;
+      if (prev) sel.value = prev;
+    }
+
+    function onChangeStudioActiveSpeaker() {
+      const sel = document.getElementById('studioSpeakerTagSelect');
+      studio.activeManualSpeaker = sel ? sel.value : '';
+    }
+
+    function setStudioLayoutMode(mode) {
+      studio.layoutMode = ['subtitle', 'board'].includes(mode) ? mode : 'split';
+      const cStage = document.getElementById('cinemaStage');
+      const bStage = document.getElementById('liveDecisionBoardSection');
+      const bSplit = document.getElementById('btnLayoutSplit');
+      const bSub = document.getElementById('btnLayoutSubtitle');
+      const bBrd = document.getElementById('btnLayoutBoard');
+      if (bSplit) bSplit.className = studio.layoutMode === 'split' ? 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-teal-600 text-white transition' : 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition';
+      if (bSub) bSub.className = studio.layoutMode === 'subtitle' ? 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-indigo-600 text-white transition' : 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition';
+      if (bBrd) bBrd.className = studio.layoutMode === 'board' ? 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-amber-600 text-white transition' : 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition';
+
+      if (cStage && bStage) {
+        if (studio.layoutMode === 'subtitle') {
+          cStage.className = 'lg:col-span-12 rounded-3xl bg-black border border-indigo-500/30 p-4 sm:p-6 flex flex-col justify-center gap-3 shadow-2xl relative overflow-hidden';
+          bStage.classList.add('hidden');
+          cStage.classList.remove('hidden');
+        } else if (studio.layoutMode === 'board') {
+          bStage.className = 'lg:col-span-12 rounded-3xl bg-slate-900 border border-teal-500/35 p-5 flex flex-col gap-3 shadow-xl min-h-[420px]';
+          cStage.classList.add('hidden');
+          bStage.classList.remove('hidden');
+        } else {
+          cStage.className = 'lg:col-span-7 rounded-3xl bg-black border border-indigo-500/30 p-4 sm:p-5 flex flex-col justify-center gap-3 shadow-2xl relative overflow-hidden';
+          bStage.className = 'lg:col-span-5 rounded-3xl bg-slate-900 border border-teal-500/35 p-3.5 sm:p-4 flex flex-col gap-2.5 shadow-xl min-h-[300px]';
+          cStage.classList.remove('hidden');
+          bStage.classList.remove('hidden');
+        }
+      }
+    }
+
+    function syncExternalSafeModeUi_() {
+      const extMode = hasExternalParties_();
+      const banner = document.getElementById('externalSafeModeBanner');
+      const bText = document.getElementById('externalSafeModeText');
+      const lookupSec = document.getElementById('studioFactoryLookupSection');
+      if (banner) banner.classList.toggle('hidden', !extMode);
+      if (bText && extMode) {
+        const names = studio.externalParties.map(ep => ep.partyName || ep.name).filter(Boolean).join(', ');
+        bText.innerText = `🛡️ โหมดประชุมร่วมบริษัทภายนอก (${names}) — ซ่อนระบบค้นข้อมูลภายในโรงงานบนจอ TV อัตโนมัติ`;
+      }
+      if (lookupSec) lookupSec.classList.toggle('hidden', extMode);
+    }
+
+    function buildGlossaryAndContextAppendix_() {
+      const parts = [];
+      if (Array.isArray(studio.glossary) && studio.glossary.length > 0) {
+        const glossLines = studio.glossary.slice(0, 60).map(g => {
+          const th = g.termTh || '';
+          const ja = g.termJa || '';
+          const en = g.termEn ? ` (${g.termEn})` : '';
+          return `- ${th} = ${ja}${en}`;
+        }).join('\n');
+        parts.push('FACTORY TERMINOLOGY GLOSSARY (Use exact factory Thai/Japanese phrasing when heard):\n' + glossLines);
+      }
+      const attNames = (studio.attendees || []).slice(0, 25).map(a => a.name + (a.dept ? ` (${a.dept})` : '')).filter(Boolean);
+      if (attNames.length > 0) {
+        parts.push('MINAMIDA ATTENDEES PRESENT: ' + attNames.join(', '));
+      }
+      if (hasExternalParties_()) {
+        const extNames = studio.externalParties.map(ep => `${ep.partyName || ep.name} [${ep.partyType || 'EXTERNAL'}]`).join(', ');
+        parts.push('EXTERNAL COMPANIES PRESENT: ' + extNames);
+      }
+      if (Array.isArray(studio.partHints) && studio.partHints.length > 0) {
+        parts.push('KNOWN FACTORY PART NUMBERS (Recognize & spell accurately): ' + studio.partHints.slice(0, 60).map(p => p.partNo).join(', '));
+      }
+      return parts.join('\n\n');
+    }
+
     function getVadThreshold_() {
       if (studio.vadSensitivity === 'low') return 0.0055;
       if (studio.vadSensitivity === 'high') return 0.024;
@@ -223,6 +446,8 @@
     }
 
     function buildInterpreterSystemPrompt_(targetLang) {
+      const ctxAppendix = buildGlossaryAndContextAppendix_();
+      const extraBlock = ctxAppendix ? ('\n\n' + ctxAppendix) : '';
       if (targetLang === 'auto_th_ja') {
         return [
           'You are a strict real-time two-way simultaneous interpreter placed in the center of a Thai-Japanese manufacturing meeting at Minamida Thailand (automotive cold-forging & precision machining factory).',
@@ -233,8 +458,9 @@
           'CRITICAL RULES:',
           '- Output ONLY the translation in the opposite language. NEVER repeat the source language.',
           '- NEVER reply conversationally, NEVER answer questions, NEVER add greetings or commentary.',
+          '- If screen frames (Excel / CAD drawing / slides) are provided via video, use the visible numbers and part codes for accurate translation.',
           '- If audio is silent, static noise, breathing, or unintelligible hum, remain COMPLETELY SILENT — NEVER invent English filler words like "Yeah", "Um", or "I don\'t know".'
-        ].join('\n');
+        ].join('\n') + extraBlock;
       }
       const targetName = targetLang === 'ja'
         ? 'natural polite Japanese (日本語 / 丁寧語 suitable for factory management meetings)'
@@ -247,9 +473,10 @@
         `Your ONLY job is to translate what the speaker just said into ${targetName}.`,
         'CRITICAL RULES:',
         '1. ONLY translate spoken meaning. NEVER reply conversationally, NEVER answer questions, NEVER add greetings or commentary.',
-        '2. If the audio is silent, static noise, breathing, or unintelligible background hum, remain COMPLETELY SILENT — NEVER invent English filler words like "Yeah", "Um", or "I don\'t know".',
-        '3. If the speaker already spoke in the target language, output a clean concise version only if necessary, otherwise stay brief and accurate.'
-      ].join('\n');
+        '2. If screen frames are shared, read part numbers and tables to translate accurately.',
+        '3. If the audio is silent, static noise, breathing, or unintelligible background hum, remain COMPLETELY SILENT — NEVER invent English filler words like "Yeah", "Um", or "I don\'t know".',
+        '4. If the speaker already spoke in the target language, output a clean concise version only if necessary, otherwise stay brief and accurate.'
+      ].join('\n') + extraBlock;
     }
 
     function detectTranslationDirectionTag_(targetLang, srcText, outText) {
@@ -491,6 +718,69 @@
       } catch (e) {}
     }
 
+    function resolveTurnSpeaker_(srcText, outText, dirCode) {
+      if (studio.activeManualSpeaker) {
+        if (studio.activeManualSpeaker.indexOf('PARTY::') === 0) {
+          const lbl = studio.activeManualSpeaker.substring(7);
+          return { speakerKey: lbl, speakerLabel: lbl };
+        }
+        if (studio.activeManualSpeaker.indexOf('EMP::') === 0) {
+          const segs = studio.activeManualSpeaker.split('::');
+          return { speakerKey: segs[1] || segs[2], speakerLabel: segs[2] || segs[1] };
+        }
+      }
+      const isJpSpeech = (dirCode === 'JA➔TH') || (/[\u3040-\u30ff\u4e00-\u9faf]/.test(srcText || '') && !/[\u0e00-\u0e7f]/.test(srcText || ''));
+      if (hasExternalParties_() && studio.externalParties.length === 1 && isJpSpeech) {
+        const ep = studio.externalParties[0];
+        const pName = ep.partyName || ep.name || 'บริษัทภายนอก';
+        const key = 'EXT_SIDE_1';
+        return { speakerKey: key, speakerLabel: `${ep.partyType === 'SUPPLIER' ? '🔧' : '🏢'} ฝั่ง ${pName}` };
+      }
+      if (isJpSpeech) {
+        const key = 'SPEAKER_JP_1';
+        return { speakerKey: key, speakerLabel: '🇯🇵 ผู้บริหารญี่ปุ่น 1' };
+      }
+      return { speakerKey: 'SPEAKER_TH_1', speakerLabel: '🎙️ ผู้พูด 1 (TH)' };
+    }
+
+    function detectEntitiesAndRenderChips_(text) {
+      if (!text || hasExternalParties_()) return;
+      const matches = new Set();
+      const rxList = [
+        /\b\d{3}-\d{3}[A-Za-z0-9]?\b/g,
+        /\b[A-Z0-9]{4,6}-[A-Z0-9]{2,5}(?:-[A-Z0-9]{1,5}){0,3}\b/g,
+        /\b(?:BPF|BP|CNC|MC|GD|PD)[-\s]?\d{1,4}\b/gi
+      ];
+      rxList.forEach(rx => {
+        let m;
+        while ((m = rx.exec(text)) !== null) matches.add(String(m[0]).trim());
+      });
+      if (Array.isArray(studio.machineHints)) {
+        const low = text.toLowerCase();
+        studio.machineHints.forEach(mc => {
+          if (mc.machineNo && low.includes(String(mc.machineNo).toLowerCase())) {
+            matches.add(mc.machineNo);
+          }
+        });
+      }
+      if (matches.size === 0) return;
+      let changed = false;
+      matches.forEach(code => {
+        if (!studio.detectedEntityChips.includes(code)) {
+          studio.detectedEntityChips.unshift(code);
+          changed = true;
+        }
+      });
+      if (studio.detectedEntityChips.length > 8) studio.detectedEntityChips = studio.detectedEntityChips.slice(0, 8);
+      if (changed) {
+        const box = document.getElementById('studioDetectedChips');
+        if (box) {
+          box.innerHTML = '<span class="text-[10px] text-slate-400 font-bold">⚡ ตรวจพบในคำพูด:</span> ' +
+            studio.detectedEntityChips.map(c => `<button type="button" onclick="requestStudioFactoryLookup('${escHtml_(c)}')" class="px-2.5 py-1 rounded-full bg-sky-900/70 hover:bg-sky-700 border border-sky-400/40 text-sky-100 text-[11px] font-mono font-bold transition">🔍 ${escHtml_(c)}</button>`).join('');
+        }
+      }
+    }
+
     function flushTurn_() {
       const srcText = String(studio.pendingInput || '').trim();
       const outText = String(studio.pendingOutput || '').trim();
@@ -500,12 +790,28 @@
 
       studio.turnFinalizedInStage = true;
       const dirInfo = detectTranslationDirectionTag_(studio.targetLang, srcText, outText);
+      const timeHm = formatClockTime_(new Date());
+      const elapsed = formatElapsedMmSs_(studio.recSeconds);
+      const spk = resolveTurnSpeaker_(srcText, outText, dirInfo.code);
+
+      const turnEntry = {
+        id: 'SPK-' + Date.now() + '-' + (studio.turnLog.length + 1),
+        timeHm: timeHm,
+        elapsed: elapsed,
+        speakerKey: spk.speakerKey,
+        speakerLabel: spk.speakerLabel,
+        srcText: srcText,
+        outText: outText,
+        detectedDir: dirInfo.code
+      };
+      studio.turnLog.push(turnEntry);
+
       const srcEl = document.getElementById('cinemaSrcText');
       const outEl = document.getElementById('cinemaOutText');
       const heardSt = document.getElementById('cinemaHeardStatus');
       if (srcEl && srcText) srcEl.innerText = srcText;
       if (outEl) outEl.innerText = outText || srcText;
-      if (heardSt) heardSt.innerText = '✅ จบประโยคล่าสุดแล้ว';
+      if (heardSt) heardSt.innerText = `✅ [${timeHm}] ${spk.speakerLabel}`;
 
       const list = document.getElementById('studioFeedList');
       if (list) {
@@ -514,16 +820,19 @@
         card.className = 'p-2.5 rounded-xl bg-slate-950/90 border border-slate-800 space-y-1';
         if (studio.mode === 'translate') {
           card.innerHTML =
-            (srcText ? `<div class="text-[11px] text-teal-200">👂 AI ได้ยิน: ${escHtml_(srcText)}</div>` : '') +
+            `<div class="flex items-center justify-between text-[10px] text-slate-400"><span class="font-bold text-sky-300">${escHtml_(spk.speakerLabel)}</span><span class="font-mono">[${timeHm} | ${elapsed}]</span></div>` +
+            (srcText ? `<div class="text-[11px] text-teal-200">👂 ${escHtml_(srcText)}</div>` : '') +
             (outText ? `<div class="text-sm font-bold text-amber-300">${dirInfo.badge}: ${escHtml_(outText)}</div>` : '');
-          studio.feedLines.push((srcText ? `[👂 AI ได้ยิน] ${srcText} ➔ ` : '') + `[${dirInfo.code}] ${outText}`);
+          studio.feedLines.push(`[${timeHm}] ${spk.speakerLabel}: ${srcText} ➔ [${dirInfo.code}] ${outText}`);
         } else {
-          card.innerHTML = `<div class="text-sm font-semibold text-teal-200">👂 ${escHtml_(srcText)}</div>`;
-          studio.feedLines.push(srcText);
+          card.innerHTML = `<div class="flex items-center justify-between text-[10px] text-slate-400"><span class="font-bold text-sky-300">${escHtml_(spk.speakerLabel)}</span><span class="font-mono">[${timeHm} | ${elapsed}]</span></div><div class="text-sm font-semibold text-teal-200">👂 ${escHtml_(srcText)}</div>`;
+          studio.feedLines.push(`[${timeHm}] ${spk.speakerLabel}: ${srcText}`);
         }
         list.appendChild(card);
         list.scrollTop = list.scrollHeight;
       }
+
+      detectEntitiesAndRenderChips_(srcText + ' ' + outText);
 
       postToOpener_({
         type: 'MINAMIDA_STUDIO_EVENT',
@@ -532,7 +841,8 @@
         srcText: srcText,
         outText: outText,
         targetLang: studio.targetLang,
-        detectedDir: dirInfo.code
+        detectedDir: dirInfo.code,
+        turnEntry: turnEntry
       });
     }
 
@@ -559,17 +869,24 @@
               : 'models/gemini-3.8-live');
 
             if (requestedModel.indexOf('gemini-3.8-live') !== -1) {
-              ws.send(JSON.stringify({
-                setup: {
-                  model: 'models/gemini-3.8-live',
-                  generationConfig: { responseModalities: ['AUDIO'] },
-                  systemInstruction: {
-                    parts: [{ text: buildInterpreterSystemPrompt_(studio.targetLang) }]
-                  },
-                  inputAudioTranscription: {},
-                  outputAudioTranscription: {}
+              const setupPayload = {
+                model: 'models/gemini-3.8-live',
+                generationConfig: { responseModalities: ['AUDIO'] },
+                systemInstruction: {
+                  parts: [{ text: buildInterpreterSystemPrompt_(studio.targetLang) }]
+                },
+                inputAudioTranscription: {},
+                outputAudioTranscription: {}
+              };
+              if (!studio.compressionFallbackUsed) {
+                setupPayload.contextWindowCompression = { slidingWindow: {} };
+                if (studio.resumptionHandle) {
+                  setupPayload.sessionResumption = { handle: studio.resumptionHandle };
+                } else {
+                  setupPayload.sessionResumption = {};
                 }
-              }));
+              }
+              ws.send(JSON.stringify({ setup: setupPayload }));
             } else {
               const bcpTarget = studio.targetLang === 'auto_th_ja' ? 'ja' : studio.targetLang;
               ws.send(JSON.stringify({
@@ -606,6 +923,10 @@
             const rawText = (typeof ev.data === 'string') ? ev.data : (ev.data && typeof ev.data.text === 'function' ? await ev.data.text() : '');
             if (!rawText) return;
             const msg = JSON.parse(rawText);
+
+            if (msg.sessionResumptionUpdate && msg.sessionResumptionUpdate.newHandle) {
+              studio.resumptionHandle = msg.sessionResumptionUpdate.newHandle;
+            }
 
             if (msg.setupComplete !== undefined) {
               studio.wsSetupDone = true;
@@ -688,17 +1009,322 @@
         };
 
         ws.onclose = () => {
-          if (!ws._manualSwitch && studio.isRunning && studio.mode === 'translate' && !studio.wsSetupDone && !studio.modelFallbackUsed) {
-            studio.modelFallbackUsed = true;
-            studio.engine = 'gemini-3.5-live-translate-preview';
-            syncStudioUi_();
-            connectWebSocket_('models/gemini-3.5-live-translate-preview');
+          if (!ws._manualSwitch && studio.isRunning && studio.mode === 'translate' && !studio.wsSetupDone) {
+            if (!studio.compressionFallbackUsed) {
+              studio.compressionFallbackUsed = true;
+              studio.resumptionHandle = '';
+              connectWebSocket_();
+              return;
+            }
+            if (!studio.modelFallbackUsed) {
+              studio.modelFallbackUsed = true;
+              studio.engine = 'gemini-3.5-live-translate-preview';
+              syncStudioUi_();
+              connectWebSocket_('models/gemini-3.5-live-translate-preview');
+            }
           }
         };
 
         ws.onerror = () => {
           updateStatus_('⚠️ กำลังเชื่อมต่อ Gemini Live ใหม่...', true);
         };
+      } catch (e) {}
+    }
+
+    // Screen Share Vision + 1-Click Snapshot
+    function captureVideoFrameBase64_(maxDim, quality) {
+      const vid = studio.screenVideoEl || document.getElementById('studioScreenVideo');
+      if (!vid || !vid.videoWidth || !vid.videoHeight) return '';
+      let w = vid.videoWidth;
+      let h = vid.videoHeight;
+      if (w > maxDim || h > maxDim) {
+        if (w >= h) { h = Math.round(h * (maxDim / w)); w = maxDim; }
+        else { w = Math.round(w * (maxDim / h)); h = maxDim; }
+      }
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(vid, 0, 0, w, h);
+      return c.toDataURL('image/jpeg', quality || 0.72);
+    }
+
+    function sendScreenFrameToLiveWs_(forceSend) {
+      if (!studio.screenStream || !studio.ws || studio.ws.readyState !== 1 || !studio.wsSetupDone) return;
+      const now = Date.now();
+      if (!forceSend && (now - studio.lastScreenSentAt) < 5000) return;
+      const dataUrl = captureVideoFrameBase64_(1024, 0.72);
+      if (!dataUrl) return;
+      const b64 = dataUrl.split(';base64,')[1];
+      if (!b64) return;
+      studio.lastScreenSentAt = now;
+      studio.lastScreenThumbB64 = b64;
+      try {
+        studio.ws.send(JSON.stringify({ realtimeInput: { video: { data: b64, mimeType: 'image/jpeg' } } }));
+        const lbl = document.getElementById('screenVisionLastSent');
+        if (lbl) lbl.innerText = `👁️ ส่งภาพหน้าจอล่าสุดให้ AI เห็นแล้วเมื่อ ${formatClockTime_(new Date())}`;
+      } catch (e) {}
+    }
+
+    async function toggleStudioScreenShare() {
+      if (studio.screenStream) {
+        stopStudioScreenShare();
+        return;
+      }
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== 'function') {
+        alert('เบราว์เซอร์นี้ไม่รองรับการแชร์หน้าจอ (แนะนำเปิดผ่าน Chrome บนคอมพิวเตอร์)');
+        return;
+      }
+      try {
+        const sStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+        studio.screenStream = sStream;
+        const vid = document.getElementById('studioScreenVideo');
+        studio.screenVideoEl = vid;
+        if (vid) vid.srcObject = sStream;
+        const bar = document.getElementById('screenSharePreviewBar');
+        const capBtn = document.getElementById('btnStudioScreenCapture');
+        const shareBtn = document.getElementById('btnStudioScreenShare');
+        const badge = document.getElementById('studioScreenShareBadge');
+        if (bar) bar.classList.remove('hidden');
+        if (capBtn) capBtn.classList.remove('hidden');
+        if (badge) badge.classList.remove('hidden');
+        if (shareBtn) {
+          shareBtn.className = 'px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold transition';
+          shareBtn.innerText = '🛑 หยุดแชร์หน้าจอ';
+        }
+        const vTrack = sStream.getVideoTracks()[0];
+        if (vTrack) {
+          vTrack.onended = () => stopStudioScreenShare();
+        }
+        setTimeout(() => sendScreenFrameToLiveWs_(true), 500);
+      } catch (err) {}
+    }
+
+    function stopStudioScreenShare() {
+      if (studio.screenStream) {
+        try { studio.screenStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+        studio.screenStream = null;
+      }
+      const vid = document.getElementById('studioScreenVideo');
+      if (vid) vid.srcObject = null;
+      const bar = document.getElementById('screenSharePreviewBar');
+      const capBtn = document.getElementById('btnStudioScreenCapture');
+      const shareBtn = document.getElementById('btnStudioScreenShare');
+      const badge = document.getElementById('studioScreenShareBadge');
+      if (bar) bar.classList.add('hidden');
+      if (capBtn) capBtn.classList.add('hidden');
+      if (badge) badge.classList.add('hidden');
+      if (shareBtn) {
+        shareBtn.className = 'px-3 py-1 rounded-lg bg-sky-600/90 hover:bg-sky-500 text-white text-[11px] font-bold transition';
+        shareBtn.innerText = '🖥️ แชร์หน้าจอให้ AI เห็น (Excel/Drawing)';
+      }
+    }
+
+    function captureScreenToMinutes() {
+      if (!studio.screenStream) return;
+      const dataUrl = captureVideoFrameBase64_(1400, 0.85);
+      if (!dataUrl) return;
+      postToOpener_({
+        type: 'MINAMIDA_STUDIO_EVENT',
+        event: 'screen_snapshot',
+        dataUrl: dataUrl,
+        fileName: `screen_capture_${Date.now()}.jpg`
+      });
+      const lbl = document.getElementById('screenVisionLastSent');
+      if (lbl) lbl.innerText = `📸 แคปภาพหน้าจอส่งเข้าบันทึกการประชุมเรียบร้อย (${formatClockTime_(new Date())})`;
+    }
+
+    // Bilingual Rolling Decision Board (TH + JP)
+    function renderLiveDecisionBoard_() {
+      const box = document.getElementById('liveDecisionBoardContent');
+      if (!box) return;
+      const decisions = (studio.boardData && Array.isArray(studio.boardData.decisions)) ? studio.boardData.decisions : [];
+      const actions = (studio.boardData && Array.isArray(studio.boardData.actions)) ? studio.boardData.actions : [];
+      if (decisions.length === 0 && actions.length === 0) {
+        box.innerHTML = '<div class="text-slate-500 text-center py-10 space-y-1"><div>ยังไม่มีมติที่สกัดระหว่างประชุม</div><div class="text-[10px]">คุยไปสักครู่ระบบจะสกัดขึ้นฝั่งขวาอัตโนมัติ (หรือกด "⚡ อัปเดตมติ")</div></div>';
+        return;
+      }
+      let html = '';
+      if (decisions.length > 0) {
+        html += '<div class="space-y-1.5"><div class="text-[11px] font-bold text-teal-300">✅ ประเด็น & มติ (Resolutions)</div>';
+        html += decisions.map((d, i) => `
+          <div class="p-2.5 rounded-xl bg-slate-950/90 border border-slate-800 space-y-1">
+            <div class="flex items-start justify-between gap-2">
+              <span class="font-bold text-white">${i + 1}. ${escHtml_(d.topicTh || d.topicJa || '-')}</span>
+              <span class="px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 ${String(d.status).toUpperCase() === 'CARRY_OVER' ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300'}">${String(d.status).toUpperCase() === 'CARRY_OVER' ? '⏳ ค้าง' : '✓ สรุป'}</span>
+            </div>
+            ${d.topicJa ? `<div class="text-[11px] font-bold text-indigo-300">${escHtml_(d.topicJa)}</div>` : ''}
+            ${d.resolutionTh ? `<div class="text-[11px] text-slate-200">• ${escHtml_(d.resolutionTh)}</div>` : ''}
+            ${d.resolutionJa ? `<div class="text-[11px] text-amber-200/90">• ${escHtml_(d.resolutionJa)}</div>` : ''}
+          </div>
+        `).join('') + '</div>';
+      }
+      if (actions.length > 0) {
+        html += '<div class="space-y-1.5 pt-2"><div class="text-[11px] font-bold text-sky-300">📌 งานมอบหมาย (Action Items)</div>';
+        html += actions.map((a, i) => `
+          <div class="p-2.5 rounded-xl bg-sky-950/30 border border-sky-500/30 space-y-0.5">
+            <div class="font-bold text-white">${i + 1}. ${escHtml_(a.taskTh || a.taskJa || '-')}</div>
+            ${a.taskJa ? `<div class="text-[11px] text-sky-200">${escHtml_(a.taskJa)}</div>` : ''}
+            <div class="text-[10px] text-slate-300 flex flex-wrap gap-2">
+              ${a.externalOwnerParty ? `<span class="text-purple-300 font-bold">🏢 ${escHtml_(a.externalOwnerParty)}</span>` : ''}
+              <span>👤 PIC: ${escHtml_(a.ownerLabel || '-')}</span>
+              ${a.dueDate ? `<span>📅 ${escHtml_(a.dueDate)}</span>` : ''}
+            </div>
+          </div>
+        `).join('') + '</div>';
+      }
+      box.innerHTML = html;
+    }
+
+    function pushBoardToOpener(manualPush) {
+      postToOpener_({
+        type: 'MINAMIDA_STUDIO_EVENT',
+        event: 'board_sync',
+        boardData: studio.boardData,
+        manualPush: Boolean(manualPush)
+      });
+      if (manualPush) {
+        const st = document.getElementById('liveBoardStatusText');
+        if (st) st.innerText = `📥 ส่งมติเข้าฟอร์มบันทึกหลักแล้ว (${formatClockTime_(new Date())})`;
+      }
+    }
+
+    async function refreshLiveDecisionBoard(manualTrigger) {
+      if (studio.boardRefreshing || !studio.apiKey) return;
+      if (studio.turnLog.length === 0) {
+        if (manualTrigger) renderLiveDecisionBoard_();
+        return;
+      }
+      studio.boardRefreshing = true;
+      const btn = document.getElementById('btnRefreshLiveBoard');
+      const st = document.getElementById('liveBoardStatusText');
+      if (btn) btn.disabled = true;
+      if (st) st.innerText = '⏳ AI กำลังสกัดมติ 2 ภาษา...';
+
+      try {
+        const dialogue = studio.turnLog.slice(-40).map(t =>
+          `[${t.timeHm}] ${t.speakerLabel}: ${t.srcText}${t.outText ? ' (' + t.outText + ')' : ''}`
+        ).join('\n');
+        const extNames = hasExternalParties_() ? studio.externalParties.map(ep => ep.partyName || ep.name).join(', ') : '';
+        const promptText = [
+          'คุณคือผู้ช่วยสกัดมติที่ประชุม 2 ภาษา (ไทย + ญี่ปุ่น) แบบเรียลไทม์สำหรับโรงงาน Minamida Thailand',
+          `หัวข้อ: ${studio.meetingTitle || '-'}`,
+          extNames ? `บริษัทภายนอกที่เข้าร่วม: ${extNames}` : '',
+          'สกัดประเด็นที่ได้มติและงานมอบหมายจนถึงตอนนี้ ตอบเป็น JSON เท่านั้น:',
+          '{"decisions":[{"topicTh":"หัวข้อไทย","topicJa":"日本語議題","resolutionTh":"มติไทย","resolutionJa":"日本語決定事項","status":"RESOLVED หรือ CARRY_OVER"}],"actions":[{"taskTh":"งานไทย","taskJa":"日本語アクション","ownerLabel":"ชื่อผู้รับผิดชอบ/PIC","externalOwnerParty":"ชื่อบริษัทภายนอกหรือว่าง","dueDate":"YYYY-MM-DD หรือว่าง"}]}',
+          `บทสนทนา:\n${dialogue}`
+        ].filter(Boolean).join('\n\n');
+
+        const parts = [];
+        if (studio.screenStream) {
+          const snap = captureVideoFrameBase64_(1024, 0.7);
+          const b64 = snap ? snap.split(';base64,')[1] : '';
+          if (b64) parts.push({ inline_data: { mime_type: 'image/jpeg', data: b64 } });
+        }
+        parts.push({ text: promptText });
+
+        const models = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+        for (const m of models) {
+          try {
+            const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(studio.apiKey)}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{ parts: parts }],
+                generationConfig: { temperature: 0.15, response_mime_type: 'application/json' }
+              })
+            });
+            if (resp.ok) {
+              const j = await resp.json();
+              const txt = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts && j.candidates[0].content.parts[0] && j.candidates[0].content.parts[0].text;
+              if (txt) {
+                const parsed = JSON.parse(txt.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim());
+                studio.boardData = {
+                  decisions: Array.isArray(parsed.decisions) ? parsed.decisions : [],
+                  actions: Array.isArray(parsed.actions) ? parsed.actions : []
+                };
+                studio.lastBoardUpdatedAt = Date.now();
+                studio.lastBoardTurnCount = studio.turnLog.length;
+                renderLiveDecisionBoard_();
+                pushBoardToOpener(false);
+                if (st) st.innerText = `✅ อัปเดตล่าสุด ${formatClockTime_(new Date())} (${m})`;
+                break;
+              }
+            }
+          } catch (e) {}
+        }
+      } finally {
+        studio.boardRefreshing = false;
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    function requestStudioFactoryLookup(queryOverride) {
+      if (hasExternalParties_()) return;
+      const inp = document.getElementById('studioLookupInput');
+      const q = String(queryOverride !== undefined ? queryOverride : (inp ? inp.value : '')).trim();
+      if (q.length < 2) return;
+      if (inp && queryOverride !== undefined) inp.value = q;
+      const box = document.getElementById('studioLookupResultBox');
+      if (box) {
+        box.classList.remove('hidden');
+        box.innerHTML = `<div class="text-sky-300 font-bold">⏳ กำลังค้นหาข้อมูลโรงงาน "${escHtml_(q)}"...</div>`;
+      }
+      postToOpener_({ type: 'MINAMIDA_STUDIO_EVENT', event: 'lookup_request', query: q });
+    }
+
+    function renderStudioLookupResult_(res) {
+      const box = document.getElementById('studioLookupResultBox');
+      if (!box) return;
+      if (hasExternalParties_() || (res && res.status === 'blocked_external')) {
+        box.classList.add('hidden');
+        return;
+      }
+      box.classList.remove('hidden');
+      if (!res || res.status !== 'success' || !res.data) {
+        box.innerHTML = `<div class="text-rose-300 font-bold">${escHtml_((res && res.message) || 'ไม่พบข้อมูลที่ค้นหา')}</div>`;
+        return;
+      }
+      const d = res.data;
+      let html = `<div class="flex items-center justify-between pb-1 border-b border-slate-800"><span class="font-bold text-sky-300">📊 ผลค้นหา: ${escHtml_(res.query)}</span><button type="button" onclick="document.getElementById('studioLookupResultBox').classList.add('hidden')" class="text-[10px] text-slate-400 hover:text-white">✕ ปิด</button></div>`;
+      if (Array.isArray(d.partsAndForecast) && d.partsAndForecast.length > 0) {
+        html += '<div><div class="text-[11px] font-bold text-emerald-300 mb-1">🔩 ชิ้นงาน & ยอด Forecast (เฉพาะจำนวนชิ้น)</div>' +
+          d.partsAndForecast.map(p => `<div class="p-1.5 rounded bg-slate-900 border border-slate-800 mb-1"><span class="font-mono font-bold text-white">${escHtml_(p.partNo)}</span> ${escHtml_(p.partName)} <span class="text-slate-400">(${escHtml_(p.customerCode || '-')} | ${escHtml_(p.carModel || '-')})</span> • รวม: <strong class="text-emerald-300">${(p.totalQty || 0).toLocaleString()} ชิ้น</strong></div>`).join('') + '</div>';
+      }
+      const inv = d.inventoryAndOrders || {};
+      if ((inv.fg && inv.fg.length) || (inv.coils && inv.coils.length) || (inv.orders && inv.orders.length)) {
+        html += '<div><div class="text-[11px] font-bold text-amber-300 mb-1">🏭 สต็อก FG / ลวดคอยล์ / ใบสั่งผลิต</div>';
+        (inv.fg || []).forEach(f => { html += `<div class="text-[11px] text-slate-200">• FG ${escHtml_(f.partNo)} (Lot ${escHtml_(f.masterLotNo)}): พร้อมส่ง <strong>${f.availableQty}</strong> @ ${escHtml_(f.location || '-')}</div>`; });
+        (inv.coils || []).forEach(c => { html += `<div class="text-[11px] text-slate-200">• คอยล์ ${escHtml_(c.grade)} ${escHtml_(c.spec)} (Lot ${escHtml_(c.coilLotNo)}): คงเหลือ <strong>${c.remainingWeightKg} kg</strong></div>`; });
+        (inv.orders || []).forEach(o => { html += `<div class="text-[11px] text-slate-200">• Order ${escHtml_(o.orderNo)} (${escHtml_(o.partNo)}): ${o.completedQty}/${o.orderQty} [${escHtml_(o.status)}]</div>`; });
+        html += '</div>';
+      }
+      const mt = d.machinesAndTrials || {};
+      if ((mt.repairs && mt.repairs.length) || (mt.trials && mt.trials.length)) {
+        html += '<div><div class="text-[11px] font-bold text-orange-300 mb-1">⚙️ ประวัติซ่อมเครื่องจักร & Trial แม่พิมพ์</div>';
+        (mt.repairs || []).forEach(r => { html += `<div class="text-[11px] text-slate-200">• ซ่อม ${escHtml_(r.machineNo)} (${escHtml_(r.startDateTime)}): ${escHtml_(r.abnormalDesc)} [${escHtml_(r.status)}]</div>`; });
+        (mt.trials || []).forEach(t => { html += `<div class="text-[11px] text-slate-200">• Trial ${escHtml_(t.trialNo)} (${escHtml_(t.partNo)} @ ${escHtml_(t.machineNo)}): ${escHtml_(t.resultStatus || '-')}</div>`; });
+        html += '</div>';
+      }
+      const pm = d.pastMeetings || {};
+      if ((pm.minutes && pm.minutes.length) || (pm.openActions && pm.openActions.length)) {
+        html += '<div><div class="text-[11px] font-bold text-indigo-300 mb-1">📝 มติประชุมเก่า & งานค้างที่เกี่ยวข้อง</div>';
+        (pm.minutes || []).forEach(m => { html += `<div class="text-[11px] text-slate-200">• [${escHtml_(m.minutesNo)}] ${escHtml_(m.title)} (${escHtml_(m.meetingDate)}): ${escHtml_(m.summaryPreview)}</div>`; });
+        (pm.openActions || []).forEach(a => { html += `<div class="text-[11px] text-amber-200">• ค้าง: ${escHtml_(a.taskDescription)} (PIC: ${escHtml_(a.assigneeName)} | ครบ ${escHtml_(a.dueDate || '-')})</div>`; });
+        html += '</div>';
+      }
+      box.innerHTML = html;
+    }
+
+    function injectLiveContextUpdate_() {
+      if (!studio.ws || studio.ws.readyState !== 1 || !studio.wsSetupDone || studio.mode !== 'translate') return;
+      const appendix = buildGlossaryAndContextAppendix_();
+      if (!appendix) return;
+      try {
+        studio.ws.send(JSON.stringify({
+          clientContent: {
+            turns: [{ role: 'user', parts: [{ text: '[UPDATED MEETING CONTEXT]\n' + appendix }] }],
+            turnComplete: false
+          }
+        }));
       } catch (e) {}
     }
 
@@ -860,6 +1486,14 @@
         studio.wsRenewTimer = setInterval(() => {
           if (studio.isRunning) connectWebSocket_();
         }, 540000);
+        if (studio.boardTimer) clearInterval(studio.boardTimer);
+        studio.lastBoardUpdatedAt = Date.now();
+        studio.boardTimer = setInterval(() => {
+          if (!studio.isRunning || studio.boardRefreshing) return;
+          if (studio.turnLog.length >= studio.lastBoardTurnCount + 2 && (Date.now() - studio.lastBoardUpdatedAt) >= 180000) {
+            refreshLiveDecisionBoard(false);
+          }
+        }, 30000);
 
         if (AudioCtx) {
           const ctx = new AudioCtx();
@@ -902,12 +1536,15 @@
               studio.lastVoiceTime = now;
               if (!studio.isSpeaking) {
                 studio.isSpeaking = true;
+                if (studio.screenStream) sendScreenFrameToLiveWs_(true);
                 while (studio.preRollBuffer.length > 0) {
                   const preB64 = studio.preRollBuffer.shift();
                   studio.ws.send(JSON.stringify({
                     realtimeInput: { audio: { data: preB64, mimeType: 'audio/pcm;rate=16000' } }
                   }));
                 }
+              } else if (studio.screenStream) {
+                sendScreenFrameToLiveWs_(false);
               }
               studio.ws.send(JSON.stringify({
                 realtimeInput: { audio: { data: res.base64, mimeType: 'audio/pcm;rate=16000' } }
@@ -947,6 +1584,7 @@
       studio.preRollBuffer = [];
       if (studio.recTimer) { clearInterval(studio.recTimer); studio.recTimer = null; }
       if (studio.wsRenewTimer) { clearInterval(studio.wsRenewTimer); studio.wsRenewTimer = null; }
+      if (studio.boardTimer) { clearInterval(studio.boardTimer); studio.boardTimer = null; }
       if (studio.processor) { try { studio.processor.disconnect(); } catch (e) {} studio.processor = null; }
       if (studio.zeroGain) { try { studio.zeroGain.disconnect(); } catch (e) {} studio.zeroGain = null; }
       if (studio.inputCtx) { try { studio.inputCtx.close(); } catch (e) {} studio.inputCtx = null; }
@@ -1072,16 +1710,38 @@
         if (d.mode) studio.mode = d.mode === 'transcribe' ? 'transcribe' : 'translate';
         if (d.targetLang) studio.targetLang = d.targetLang;
         if (typeof d.voiceOut === 'boolean') studio.voiceOut = d.voiceOut;
+        if (Array.isArray(d.glossary)) studio.glossary = d.glossary;
+        if (Array.isArray(d.attendees)) studio.attendees = d.attendees;
+        if (Array.isArray(d.externalParties)) studio.externalParties = d.externalParties;
+        if (Array.isArray(d.partHints)) studio.partHints = d.partHints;
+        if (Array.isArray(d.machineHints)) studio.machineHints = d.machineHints;
         if (d.meetingTitle) {
+          studio.meetingTitle = d.meetingTitle;
           const t = document.getElementById('studioTitle');
           if (t) t.innerText = 'Minamida Live AI Studio — ' + d.meetingTitle;
         }
+        const gPill = document.getElementById('studioGlossaryStatusPill');
+        if (gPill) gPill.innerText = `📚 คลังศัพท์พร้อม: ${studio.glossary.length} คำ`;
+        refreshSpeakerDropdown_();
+        syncExternalSafeModeUi_();
         syncStudioUi_();
         postToOpener_({ type: 'MINAMIDA_STUDIO_ACK' });
         if (studio.apiKey && !studio.isRunning && !studio.autoStartAttempted) {
           studio.autoStartAttempted = true;
           startStudioSession();
         }
+      } else if (d.type === 'MINAMIDA_STUDIO_SYNC_CONTEXT') {
+        if (Array.isArray(d.glossary)) studio.glossary = d.glossary;
+        if (Array.isArray(d.attendees)) studio.attendees = d.attendees;
+        if (Array.isArray(d.externalParties)) studio.externalParties = d.externalParties;
+        if (d.meetingTitle) studio.meetingTitle = d.meetingTitle;
+        const gPill = document.getElementById('studioGlossaryStatusPill');
+        if (gPill) gPill.innerText = `📚 คลังศัพท์พร้อม: ${studio.glossary.length} คำ`;
+        refreshSpeakerDropdown_();
+        syncExternalSafeModeUi_();
+        injectLiveContextUpdate_();
+      } else if (d.type === 'MINAMIDA_STUDIO_LOOKUP_RESULT') {
+        renderStudioLookupResult_(d.result);
       } else if (d.type === 'MINAMIDA_STUDIO_SET_LANG' && d.targetLang) {
         studio.targetLang = d.targetLang;
         syncStudioUi_();

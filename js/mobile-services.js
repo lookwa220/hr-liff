@@ -2423,6 +2423,9 @@ Strict Rules:
         status: 'DRAFT',
         previousContextSummary: '',
         actualAttendees: new Map(),
+        externalParties: [],
+        speakerLog: [],
+        canViewSpeakerLog: true,
         agendas: [],
         actionItems: [],
         whiteboardItems: [],
@@ -2909,9 +2912,14 @@ Strict Rules:
       `;
 
       const attList = m.attendeesActual || [];
-      document.getElementById('mobReaderAttendees').innerHTML =
+      const extList = m.externalParties || [];
+      let attHtml =
         `<span class="font-bold text-slate-700">👥 ผู้เข้าร่วม (${attList.length}):</span> ` +
         (attList.length > 0 ? attList.map(a => escMobMeet_(typeof a === 'string' ? a : (a.employeeName || a.name || a.employeeId))).join(', ') : '-');
+      if (extList.length > 0) {
+        attHtml += `<div class="mt-1.5 text-[11px] text-purple-800 bg-purple-50 border border-purple-200 rounded-xl px-2 py-1"><span class="font-bold">🏢 บริษัทภายนอก (${extList.length}):</span> ${extList.map(ep => escMobMeet_(ep.partyName || ep.name)).join(', ')}</div>`;
+      }
+      document.getElementById('mobReaderAttendees').innerHTML = attHtml;
 
       const ptBox = document.getElementById('mobReaderPartsTags');
       if (ptBox) {
@@ -2981,7 +2989,10 @@ Strict Rules:
                   <div class="font-bold text-slate-800">${i + 1}. ${escMobMeet_(a.taskDescription)}</div>
                   <span class="px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${st === 'DONE' ? 'bg-emerald-100 text-emerald-800' : (st === 'IN_PROGRESS' ? 'bg-sky-100 text-sky-800' : 'bg-amber-100 text-amber-800')}">${escMobMeet_(st)}</span>
                 </div>
-                <div class="text-[11px] text-slate-600">👤 ${escMobMeet_(a.assigneeName || a.assigneeEmpId || '-')} • 📅 ส่ง: ${escMobMeet_(due)}</div>
+                <div class="text-[11px] text-slate-600">
+                  ${a.externalOwnerParty ? `<span class="inline-block px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 font-bold mr-1">🏢 ${escMobMeet_(a.externalOwnerParty)}</span>` : ''}
+                  👤 ${a.externalOwnerParty ? 'PIC: ' : ''}${escMobMeet_(a.assigneeName || a.assigneeEmpId || '-')} • 📅 ส่ง: ${escMobMeet_(due)}
+                </div>
                 ${canAct && st !== 'DONE' ? `
                   <div class="flex gap-1.5 pt-0.5">
                     ${st === 'OPEN' ? `<button type="button" onclick="quickUpdateMobReaderAction('${escMobMeet_(a.actionId)}', 'IN_PROGRESS')" class="flex-1 py-1 rounded-lg bg-sky-100 text-sky-800 text-[10px] font-bold">🔵 กำลังทำ</button>` : ''}
@@ -3010,6 +3021,27 @@ Strict Rules:
       }
 
       const canEdit = canMobUserEditMinutes_(m);
+      const spkSec = document.getElementById('mobReaderSpeakerLogSec');
+      const spkBody = document.getElementById('mobReaderSpeakerLogBody');
+      const spkLog = (detailData.canViewSpeakerLog || m.canViewSpeakerLog) ? (m.speakerLog || []) : [];
+      if (spkSec && spkBody) {
+        if (spkLog.length === 0) {
+          spkSec.classList.add('hidden');
+        } else {
+          spkSec.classList.remove('hidden');
+          spkBody.innerHTML = spkLog.map(sp => `
+            <div class="p-2 rounded-xl bg-white border border-purple-200/80 space-y-0.5">
+              <div class="flex items-center justify-between text-[10px]">
+                <span class="font-bold text-purple-800">${escMobMeet_(sp.speakerLabel || sp.speakerKey || 'ผู้พูด')}</span>
+                <span class="font-mono text-slate-400">[${escMobMeet_(sp.timeHm || sp.elapsed || '-')}]</span>
+              </div>
+              <div class="text-slate-800">${escMobMeet_(sp.srcText || '')}</div>
+              ${sp.outText ? `<div class="text-indigo-700 text-[10px]">🌐 ${escMobMeet_(sp.outText)}</div>` : ''}
+            </div>
+          `).join('');
+        }
+      }
+
       const btnEdit = document.getElementById('btnMobReaderEdit');
       const btnFollow = document.getElementById('btnMobReaderFollowUp');
       if (btnEdit) btnEdit.classList.toggle('hidden', !canEdit);
@@ -3089,6 +3121,9 @@ Strict Rules:
       const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
       st.actualAttendees.clear();
+      st.externalParties = [];
+      st.speakerLog = [];
+      st.canViewSpeakerLog = true;
       st.agendas = [];
       st.actionItems = [];
       st.whiteboardItems = [];
@@ -3137,6 +3172,9 @@ Strict Rules:
           if (code) st.actualAttendees.set(code, { code: code, name: (a.employeeName || a.name || code), dept: (a.department || a.dept || '') });
         });
         st.agendas = Array.isArray(m.agendas) ? JSON.parse(JSON.stringify(m.agendas)) : [];
+        st.externalParties = Array.isArray(m.externalParties) ? JSON.parse(JSON.stringify(m.externalParties)) : [];
+        st.speakerLog = Array.isArray(m.speakerLog) ? JSON.parse(JSON.stringify(m.speakerLog)) : [];
+        st.canViewSpeakerLog = Boolean(opts.existingDetail.canViewSpeakerLog || m.canViewSpeakerLog);
         st.actionItems = Array.isArray(opts.existingDetail.actionItems)
           ? opts.existingDetail.actionItems.map(a => Object.assign({}, a, { dueDate: extractMobDateYmd_(a.dueDate) }))
           : [];
@@ -4730,6 +4768,8 @@ Strict Rules:
           visibility: document.getElementById('mobMinVisibility').value,
           status: targetStatus,
           attendeesActual: attendeesActual,
+          externalParties: Array.isArray(st.externalParties) ? st.externalParties : [],
+          speakerLog: Array.isArray(st.speakerLog) ? st.speakerLog : undefined,
           agendas: st.agendas,
           actionItems: st.actionItems,
           summaryTh: document.getElementById('mobMinSummaryTh').value.trim(),
