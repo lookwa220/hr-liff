@@ -290,6 +290,12 @@
       if (typeof loadMobileTelegramStatus === 'function') {
         loadMobileTelegramStatus();
       }
+      try {
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('openTelegramPair') === '1' && typeof openMobileTelegramModal === 'function') {
+          setTimeout(() => openMobileTelegramModal(), 250);
+        }
+      } catch (e) {}
 
       // Check Supervisor Section
       if (user.isSupervisor) {
@@ -836,8 +842,17 @@
     let mobTgPairingToken = '';
     let mobTgDeepLink = '';
 
+    function getMobCurrentEmpCode_() {
+      const u = state.currentUser || state.user || {};
+      const fromState = String(u.employeeCode || u.employeeId || u.EmployeeCode || u.EmployeeId || '').trim();
+      if (fromState && fromState !== '-') return fromState;
+      const domEl = document.getElementById('dashEmpId');
+      const fromDom = domEl ? String(domEl.innerText || '').trim() : '';
+      return (fromDom && fromDom !== '-') ? fromDom : '';
+    }
+
     async function loadMobileTelegramStatus() {
-      const empCode = state.user ? (state.user.employeeCode || state.user.employeeId || '') : '';
+      const empCode = getMobCurrentEmpCode_();
       if (!empCode) return;
       try {
         const res = await jsonpRequest({ action: 'getTelegramPairingStatus', employeeCode: empCode });
@@ -877,10 +892,17 @@
     }
 
     async function handleMobInitTelegramPairing() {
-      const empCode = state.user ? (state.user.employeeCode || state.user.employeeId || '') : '';
-      if (!empCode) return;
+      const empCode = getMobCurrentEmpCode_();
+      if (!empCode) {
+        showToast('ไม่พบรหัสพนักงาน กรุณารีเฟรชหน้าจอ', 'error');
+        return;
+      }
       const btn = document.getElementById('btnMobTgInit');
-      if (btn) btn.disabled = true;
+      const origTxt = btn ? btn.innerText : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.innerText = 'กำลังสร้างลิงก์...';
+      }
       try {
         const res = await jsonpRequest({ action: 'initTelegramPairing', employeeCode: empCode });
         if (res && res.status === 'success' && res.data) {
@@ -899,7 +921,10 @@
       } catch (err) {
         showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
       } finally {
-        if (btn) btn.disabled = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.innerText = origTxt || '1. สร้างลิงก์เชื่อมต่อ';
+        }
       }
     }
 
@@ -913,10 +938,17 @@
     }
 
     async function handleMobConfirmTelegramPairing() {
-      const empCode = state.user ? (state.user.employeeCode || state.user.employeeId || '') : '';
-      if (!empCode || !mobTgPairingToken) return;
+      const empCode = getMobCurrentEmpCode_();
+      if (!empCode || !mobTgPairingToken) {
+        showToast('กรุณากดปุ่ม 1 สร้างลิงก์ก่อน', 'error');
+        return;
+      }
       const btn = document.getElementById('btnMobTgConfirm');
-      if (btn) btn.disabled = true;
+      const origTxt = btn ? btn.innerText : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.innerText = 'กำลังตรวจสอบ...';
+      }
       try {
         const res = await jsonpRequest({
           action: 'confirmTelegramPairing',
@@ -932,12 +964,15 @@
       } catch (err) {
         showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
       } finally {
-        if (btn) btn.disabled = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.innerText = origTxt || '3. ยืนยันการเชื่อมต่อ';
+        }
       }
     }
 
     async function handleMobUnlinkTelegram() {
-      const empCode = state.user ? (state.user.employeeCode || state.user.employeeId || '') : '';
+      const empCode = getMobCurrentEmpCode_();
       if (!empCode || !confirm('ต้องการยกเลิกการเชื่อมต่อ Telegram หรือไม่?')) return;
       try {
         const res = await jsonpRequest({ action: 'unlinkTelegramAccount', employeeCode: empCode });
@@ -955,7 +990,7 @@
     }
 
     async function handleMobSaveManualTelegramChatId() {
-      const empCode = state.user ? (state.user.employeeCode || state.user.employeeId || '') : '';
+      const empCode = getMobCurrentEmpCode_();
       const inp = document.getElementById('mobTgManualChatId');
       if (!empCode || !inp) return;
       try {
