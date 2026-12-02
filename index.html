@@ -115,10 +115,14 @@
               รหัส: <span id="dashEmpId" class="font-semibold text-slate-700">-</span> |
               แผนก: <span id="dashDept" class="font-semibold text-slate-700">-</span>
             </p>
-            <div class="flex items-center space-x-2 mt-1">
+            <div class="flex items-center flex-wrap gap-1.5 mt-1">
               <span id="dashShift" class="inline-flex items-center text-[11px] text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
                 ☀️ กะกลางวัน
               </span>
+              <button type="button" id="btnMobTelegramPair" onclick="openMobileTelegramModal()" class="inline-flex items-center gap-1 text-[11px] font-semibold bg-sky-50 text-sky-700 border border-sky-200 px-2 py-0.5 rounded-md active:scale-95 transition">
+                <span>✈️</span>
+                <span id="mobTgBtnLabel">เชื่อมต่อ Telegram</span>
+              </button>
             </div>
           </div>
         </div>
@@ -4046,9 +4050,44 @@
 
   <datalist id="mobMeetEmpDatalist"></datalist>
 
+  <!-- Modal: เชื่อมต่อ Telegram ฟรี (Self-Service Pairing) -->
+  <div id="mobTelegramPairingModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[60] flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-sm w-full overflow-hidden">
+      <div class="bg-gradient-to-r from-sky-600 to-indigo-700 px-4 py-3.5 text-white flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-bold">✈️ เชื่อมต่อ Telegram ฟรี</h3>
+          <p class="text-[11px] text-sky-100">รับแจ้งเตือนใบลา, ประชุม และสรุปงานค้าง 08:30</p>
+        </div>
+        <button type="button" onclick="closeMobileTelegramModal()" class="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center text-white font-bold">✕</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+          <div>
+            <div class="font-bold text-slate-800">สถานะ: <span id="mobTgStatusText" class="text-slate-600">กำลังตรวจสอบ...</span></div>
+            <div id="mobTgChatMask" class="text-[11px] text-slate-500 font-mono mt-0.5"></div>
+          </div>
+          <button type="button" id="btnMobTgUnlink" onclick="handleMobUnlinkTelegram()" class="hidden px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 font-bold text-[11px]">ยกเลิกผูก</button>
+        </div>
+        <div class="p-3 rounded-2xl border border-sky-200 bg-sky-50/60 space-y-2">
+          <div class="font-bold text-sky-900">วิธีเชื่อมต่ออัตโนมัติ (3 ขั้นตอน):</div>
+          <button type="button" id="btnMobTgInit" onclick="handleMobInitTelegramPairing()" class="w-full py-2.5 px-3 rounded-xl bg-sky-600 text-white font-bold active:scale-95 transition">1. สร้างลิงก์เชื่อมต่อ</button>
+          <button type="button" id="btnMobTgOpenBot" onclick="openMobTelegramDeepLink()" class="hidden w-full py-2.5 px-3 rounded-xl bg-indigo-600 text-white font-bold active:scale-95 transition">2. เปิดแอป Telegram แล้วกด Start (<span id="mobTgTokenLbl"></span>)</button>
+          <button type="button" id="btnMobTgConfirm" onclick="handleMobConfirmTelegramPairing()" class="hidden w-full py-2.5 px-3 rounded-xl bg-emerald-600 text-white font-bold active:scale-95 transition">3. ยืนยันการเชื่อมต่อ</button>
+        </div>
+        <div class="pt-2 border-t border-slate-200 space-y-1.5">
+          <div class="text-[11px] font-bold text-slate-600">หรือระบุ Telegram Chat ID เอง:</div>
+          <div class="flex gap-2">
+            <input type="text" id="mobTgManualChatId" placeholder="เช่น 123456789" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono">
+            <button type="button" onclick="handleMobSaveManualTelegramChatId()" class="px-3 py-2 rounded-xl bg-slate-700 text-white font-bold">บันทึก</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Application Logic -->
-  <!-- Modular Mobile JS Architecture (v3.4.2) -->
-  <script src="js/mobile-core.js?v=3.4.0"></script>
+  <!-- Modular Mobile JS Architecture (v3.4.3) -->
+  <script src="js/mobile-core.js?v=3.4.1"></script>
   <script src="js/mobile-hr.js?v=3.1.7"></script>
   <script src="js/mobile-services.js?v=3.4.2"></script>
   <script src="js/mobile-iso-mnw.js?v=3.1.4"></script>

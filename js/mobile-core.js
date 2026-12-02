@@ -287,6 +287,9 @@
       if (state.lineProfile && state.lineProfile.pictureUrl) {
         document.getElementById('dashAvatar').src = state.lineProfile.pictureUrl;
       }
+      if (typeof loadMobileTelegramStatus === 'function') {
+        loadMobileTelegramStatus();
+      }
 
       // Check Supervisor Section
       if (user.isSupervisor) {
@@ -824,6 +827,151 @@
         liff.openWindow({ url: url, external: true });
       } else {
         window.open(url, '_blank', 'noopener,noreferrer');
+      }
+    }
+
+    // ==========================================
+    // Telegram Self-Service Pairing (LINE LIFF)
+    // ==========================================
+    let mobTgPairingToken = '';
+    let mobTgDeepLink = '';
+
+    async function loadMobileTelegramStatus() {
+      const empCode = state.user ? (state.user.employeeCode || state.user.employeeId || '') : '';
+      if (!empCode) return;
+      try {
+        const res = await jsonpRequest({ action: 'getTelegramPairingStatus', employeeCode: empCode });
+        if (!res || res.status !== 'success' || !res.data) return;
+        const d = res.data;
+        const lbl = document.getElementById('mobTgBtnLabel');
+        const btn = document.getElementById('btnMobTelegramPair');
+        if (lbl) lbl.innerText = d.linked ? 'TG เชื่อมต่อแล้ว' : 'เชื่อมต่อ Telegram';
+        if (btn) {
+          btn.className = d.linked
+            ? 'inline-flex items-center gap-1 text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-md active:scale-95 transition'
+            : 'inline-flex items-center gap-1 text-[11px] font-semibold bg-sky-50 text-sky-700 border border-sky-200 px-2 py-0.5 rounded-md active:scale-95 transition';
+        }
+        const stTxt = document.getElementById('mobTgStatusText');
+        const maskEl = document.getElementById('mobTgChatMask');
+        const unlinkBtn = document.getElementById('btnMobTgUnlink');
+        const manualInp = document.getElementById('mobTgManualChatId');
+        if (stTxt) {
+          stTxt.innerText = d.linked ? 'เชื่อมต่อแล้ว' : 'ยังไม่ได้เชื่อมต่อ';
+          stTxt.className = d.linked ? 'text-emerald-700 font-bold' : 'text-amber-700 font-bold';
+        }
+        if (maskEl) maskEl.innerText = d.linked ? ('Chat ID: ' + d.chatIdMasked) : '';
+        if (unlinkBtn) unlinkBtn.classList.toggle('hidden', !d.linked);
+        if (manualInp && d.rawChatId) manualInp.value = d.rawChatId;
+      } catch (e) {}
+    }
+
+    function openMobileTelegramModal() {
+      const modal = document.getElementById('mobTelegramPairingModal');
+      if (modal) modal.classList.remove('hidden');
+      loadMobileTelegramStatus();
+    }
+
+    function closeMobileTelegramModal() {
+      const modal = document.getElementById('mobTelegramPairingModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    async function handleMobInitTelegramPairing() {
+      const empCode = state.user ? (state.user.employeeCode || state.user.employeeId || '') : '';
+      if (!empCode) return;
+      const btn = document.getElementById('btnMobTgInit');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await jsonpRequest({ action: 'initTelegramPairing', employeeCode: empCode });
+        if (res && res.status === 'success' && res.data) {
+          mobTgPairingToken = res.data.token;
+          mobTgDeepLink = res.data.deepLink;
+          const openBtn = document.getElementById('btnMobTgOpenBot');
+          const tokLbl = document.getElementById('mobTgTokenLbl');
+          const confBtn = document.getElementById('btnMobTgConfirm');
+          if (tokLbl) tokLbl.innerText = res.data.token;
+          if (openBtn) openBtn.classList.remove('hidden');
+          if (confBtn) confBtn.classList.remove('hidden');
+          showToast('สร้างลิงก์แล้ว กดปุ่ม 2 เพื่อเปิด Telegram', 'success');
+        } else {
+          showToast((res && res.message) || 'สร้างลิงก์ไม่สำเร็จ', 'error');
+        }
+      } catch (err) {
+        showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    function openMobTelegramDeepLink() {
+      if (!mobTgDeepLink) return;
+      if (typeof liff !== 'undefined' && typeof liff.isInClient === 'function' && liff.isInClient() && typeof liff.openWindow === 'function') {
+        liff.openWindow({ url: mobTgDeepLink, external: true });
+      } else {
+        window.open(mobTgDeepLink, '_blank', 'noopener,noreferrer');
+      }
+    }
+
+    async function handleMobConfirmTelegramPairing() {
+      const empCode = state.user ? (state.user.employeeCode || state.user.employeeId || '') : '';
+      if (!empCode || !mobTgPairingToken) return;
+      const btn = document.getElementById('btnMobTgConfirm');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await jsonpRequest({
+          action: 'confirmTelegramPairing',
+          employeeCode: empCode,
+          token: mobTgPairingToken
+        });
+        if (res && res.status === 'success') {
+          showToast(res.message || 'เชื่อมต่อ Telegram สำเร็จ!', 'success');
+          loadMobileTelegramStatus();
+        } else {
+          showToast((res && res.message) || 'ยังไม่พบการกด Start กรุณาลองอีกครั้ง', 'error');
+        }
+      } catch (err) {
+        showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function handleMobUnlinkTelegram() {
+      const empCode = state.user ? (state.user.employeeCode || state.user.employeeId || '') : '';
+      if (!empCode || !confirm('ต้องการยกเลิกการเชื่อมต่อ Telegram หรือไม่?')) return;
+      try {
+        const res = await jsonpRequest({ action: 'unlinkTelegramAccount', employeeCode: empCode });
+        if (res && res.status === 'success') {
+          const manualInp = document.getElementById('mobTgManualChatId');
+          if (manualInp) manualInp.value = '';
+          showToast(res.message, 'success');
+          loadMobileTelegramStatus();
+        } else {
+          showToast((res && res.message) || 'ยกเลิกไม่สำเร็จ', 'error');
+        }
+      } catch (err) {
+        showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
+      }
+    }
+
+    async function handleMobSaveManualTelegramChatId() {
+      const empCode = state.user ? (state.user.employeeCode || state.user.employeeId || '') : '';
+      const inp = document.getElementById('mobTgManualChatId');
+      if (!empCode || !inp) return;
+      try {
+        const res = await jsonpRequest({
+          action: 'saveEmployeeTelegramChatId',
+          employeeCode: empCode,
+          telegramChatId: inp.value.trim()
+        });
+        if (res && res.status === 'success') {
+          showToast(res.message, 'success');
+          loadMobileTelegramStatus();
+        } else {
+          showToast((res && res.message) || 'บันทึกไม่สำเร็จ', 'error');
+        }
+      } catch (err) {
+        showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
       }
     }
 
