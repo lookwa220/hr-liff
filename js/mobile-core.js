@@ -957,6 +957,10 @@
         });
         if (res && res.status === 'success') {
           showToast(res.message || 'เชื่อมต่อ Telegram สำเร็จ!', 'success');
+          const openBtn = document.getElementById('btnMobTgOpenBot');
+          const confBtn = document.getElementById('btnMobTgConfirm');
+          if (openBtn) openBtn.classList.add('hidden');
+          if (confBtn) confBtn.classList.add('hidden');
           loadMobileTelegramStatus();
         } else {
           showToast((res && res.message) || 'ยังไม่พบการกด Start กรุณาลองอีกครั้ง', 'error');
@@ -1008,5 +1012,16 @@
       } catch (err) {
         showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
       }
+    }
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', function() {
+        if (!document.hidden) {
+          const modal = document.getElementById('mobTelegramPairingModal');
+          if (modal && !modal.classList.contains('hidden')) {
+            loadMobileTelegramStatus();
+          }
+        }
+      });
     }
 
