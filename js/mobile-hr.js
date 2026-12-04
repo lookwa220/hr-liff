@@ -801,31 +801,35 @@
           // Render PD Machine Repairs (ใบซ่อมเครื่องจักรฝ่ายผลิต)
           if (pdCont) {
             const pList = res.pdRepairs || [];
+            window._mobPendingPdRepairsMap = {};
+            pList.forEach(item => { window._mobPendingPdRepairsMap[item.docNo] = item; });
             if (pList.length > 0) {
               pdCont.innerHTML = pList.map(p => {
                 const costTxt = p.totalCost > 0 ? `<span class="text-amber-700 font-bold">฿${Number(p.totalCost).toLocaleString()}</span>` : '<span class="text-slate-500">฿0</span>';
+                const pCount = Number(p.photoCount || 0);
+                const photoBadge = pCount > 0
+                  ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">📷 ${pCount}/4 รูป</span>`
+                  : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">⚠️ ไม่มีรูป</span>`;
+                const partsCnt = Array.isArray(p.partsReplaced) ? p.partsReplaced.length : 0;
                 return `
                   <div id="card-app-${p.docNo}" class="p-3.5 bg-white rounded-xl border border-slate-200 shadow-sm text-xs space-y-2">
-                    <div class="flex justify-between items-center">
-                      <span class="font-bold text-slate-800 text-sm">${p.docNo} (${p.deptType || p.department})</span>
-                      <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-100 text-indigo-800">ซ่อมเสร็จรออนุมัติ</span>
+                    <div class="flex justify-between items-center gap-1">
+                      <span class="font-bold text-slate-800 text-sm">${escMobPdHtml_(p.docNo)} (${escMobPdHtml_(p.deptType || p.department)})</span>
+                      ${photoBadge}
                     </div>
                     <div class="space-y-1">
-                      <p class="font-semibold text-slate-800 text-xs">⚙️ เครื่องจักร: <b>${p.machineCode || '-'}</b> ${p.machineName ? '(' + p.machineName + ')' : ''}</p>
-                      <p class="text-slate-600 text-[11px]">🧑‍🔧 ผู้บันทึกซ่อม: <b>${p.fullName || p.employeeCode || '-'}</b></p>
-                      <p class="text-slate-600 text-[11px]">⚠️ อาการเสีย: ${p.symptom || '-'}</p>
-                      ${p.correctiveAction ? `<p class="text-emerald-700 text-[11px]">🔧 การแก้ไข: ${p.correctiveAction}</p>` : ''}
+                      <p class="font-semibold text-slate-800 text-xs">⚙️ เครื่องจักร: <b>${escMobPdHtml_(p.machineCode || '-')}</b> ${p.machineName ? '(' + escMobPdHtml_(p.machineName) + ')' : ''}</p>
+                      <p class="text-slate-600 text-[11px]">🧑‍🔧 ผู้บันทึกซ่อม: <b>${escMobPdHtml_(p.fullName || p.employeeCode || '-')}</b></p>
+                      <p class="text-slate-600 text-[11px]">⚠️ อาการเสีย: ${escMobPdHtml_(p.symptom || '-')}</p>
+                      ${p.correctiveAction ? `<p class="text-emerald-700 text-[11px]">🔧 การแก้ไข: ${escMobPdHtml_(p.correctiveAction)}</p>` : ''}
                       <div class="flex items-center justify-between text-[11px] text-slate-500 pt-1">
                         <span>⏱️ Downtime: <b>${p.downtimeMinutes || 0} นาที</b></span>
-                        <span>💰 ค่าอะไหล่: ${costTxt}</span>
+                        <span>📦 อะไหล่: <b>${partsCnt} รายการ</b> (${costTxt})</span>
                       </div>
                     </div>
-                    <div class="flex space-x-2 pt-2 border-t border-slate-100">
-                      <button onclick="handleApproveAction('${p.docNo}', 'APPROVE')" class="flex-1 py-1.5 bg-emerald-600 text-white rounded-lg font-bold text-xs shadow-sm hover:bg-emerald-700">
-                        ✅ อนุมัติใบซ่อม
-                      </button>
-                      <button onclick="handleApproveAction('${p.docNo}', 'REJECT')" class="flex-1 py-1.5 bg-slate-100 text-amber-700 border border-amber-300 rounded-lg font-bold text-xs hover:bg-amber-50">
-                        ↩️ ส่งกลับแก้ไข
+                    <div class="pt-2 border-t border-slate-100">
+                      <button type="button" onclick="openMobilePdRepairDetail('${escMobPdHtml_(p.docNo)}')" class="w-full py-2 bg-orange-600 text-white rounded-lg font-bold text-xs shadow-sm hover:bg-orange-700 active:scale-95 transition">
+                        🔍 ดูรายละเอียด + รูป (${pCount}/4) &amp; อนุมัติ
                       </button>
                     </div>
                   </div>
@@ -978,6 +982,131 @@
           card.style.pointerEvents = 'auto';
         }
       }
+    }
+
+    function escMobPdHtml_(str) {
+      return String(str === undefined || str === null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function openMobilePdRepairDetail(docNo) {
+      const p = (window._mobPendingPdRepairsMap || {})[docNo];
+      if (!p) {
+        showToast('ไม่พบข้อมูลใบซ่อม ' + docNo, 'error');
+        return;
+      }
+
+      let modal = document.getElementById('mobPdRepairDetailModal');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'mobPdRepairDetailModal';
+        modal.className = 'hidden fixed inset-0 z-[70] bg-slate-900/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4';
+        document.body.appendChild(modal);
+      }
+
+      const photos = p.photos || {};
+      const zones = [
+        { title: '1. สิ่งผิดปกติที่พบ (Abnormal)', desc: p.symptom || '-', photo: photos.abnormal || '' },
+        { title: '2. สาเหตุของปัญหา (Root Cause)', desc: p.rootCause || '-', photo: photos.cause || '' },
+        { title: '3. ผลกระทบต่อชิ้นงาน (Defect)', desc: p.defectDesc || '-', photo: photos.defect || '' },
+        { title: '4. การซ่อมแซมและแก้ไข (Action)', desc: p.correctiveAction || '-', photo: photos.repair || '' }
+      ];
+
+      const zonesHtml = zones.map(z => {
+        const photoHtml = z.photo
+          ? `<img src="${escMobPdHtml_(z.photo)}" onclick="window.open('${escMobPdHtml_(z.photo)}', '_blank')" class="w-full h-36 object-cover rounded-xl border border-slate-200 cursor-pointer mt-1.5">`
+          : `<div class="h-14 rounded-xl border border-dashed border-slate-300 bg-slate-100/70 flex items-center justify-center text-[10px] text-slate-400 mt-1.5">ไม่มีรูปแนบในจุดนี้</div>`;
+        return `
+          <div class="p-2.5 bg-slate-50 rounded-xl border border-slate-200/80 space-y-1 text-xs">
+            <div class="font-bold text-slate-800">${escMobPdHtml_(z.title)}</div>
+            <div class="text-[11px] text-slate-600 leading-relaxed">${escMobPdHtml_(z.desc)}</div>
+            ${photoHtml}
+          </div>
+        `;
+      }).join('');
+
+      const parts = Array.isArray(p.partsReplaced) ? p.partsReplaced : [];
+      const partsHtml = parts.length > 0
+        ? `<div class="space-y-1.5">
+             ${parts.map(pt => `
+               <div class="flex items-center justify-between text-[11px] bg-white border border-slate-200 rounded-xl px-2.5 py-1.5">
+                 <div>
+                   <div class="font-bold text-slate-800">${escMobPdHtml_(pt.partName || pt.partCode || '-')}</div>
+                   ${pt.partCode ? `<div class="text-[10px] text-slate-400">${escMobPdHtml_(pt.partCode)}</div>` : ''}
+                 </div>
+                 <div class="text-right">
+                   <div class="font-bold text-slate-700">${Number(pt.qty || 1)} ${escMobPdHtml_(pt.unit || 'ชิ้น')}</div>
+                   <div class="text-[10px] text-orange-600 font-bold">฿${Number(pt.totalPrice || 0).toLocaleString()}</div>
+                 </div>
+               </div>
+             `).join('')}
+           </div>`
+        : '<div class="text-[11px] text-slate-400 text-center py-2 bg-slate-50 rounded-xl border border-dashed border-slate-200">ไม่ได้เปลี่ยนอะไหล่</div>';
+
+      modal.innerHTML = `
+        <div class="bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden">
+          <div class="bg-gradient-to-r from-orange-600 to-amber-600 text-white px-4 py-3.5 flex items-center justify-between shrink-0">
+            <div>
+              <div class="text-[10px] text-orange-100 font-semibold">${escMobPdHtml_(p.deptType || p.department)} • รูปแนบ ${Number(p.photoCount || 0)}/4</div>
+              <h3 class="text-sm font-bold">${escMobPdHtml_(p.docNo)} (${escMobPdHtml_(p.machineCode || '-')})</h3>
+            </div>
+            <button type="button" onclick="closeMobilePdRepairDetail()" class="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center text-white font-bold">✕</button>
+          </div>
+          <div class="p-4 overflow-y-auto space-y-3 flex-1 text-left">
+            <div class="grid grid-cols-2 gap-2 bg-slate-50 rounded-xl p-2.5 border border-slate-200 text-[11px]">
+              <div><span class="text-slate-400 block text-[10px]">เครื่องจักร</span><b>${escMobPdHtml_(p.machineCode || '-')}</b> ${p.machineName ? '(' + escMobPdHtml_(p.machineName) + ')' : ''}</div>
+              <div><span class="text-slate-400 block text-[10px]">ผู้บันทึกซ่อม</span><b>${escMobPdHtml_(p.fullName || p.employeeCode || '-')}</b></div>
+              <div><span class="text-slate-400 block text-[10px]">Downtime</span><b class="text-orange-600">${p.downtimeMinutes || 0} นาที</b></div>
+              <div><span class="text-slate-400 block text-[10px]">ค่าอะไหล่รวม</span><b class="text-amber-700">฿${Number(p.totalCost || 0).toLocaleString()}</b></div>
+            </div>
+            <div class="space-y-2">
+              <div class="text-xs font-bold text-slate-800">📋 รายละเอียด 4 จุด &amp; รูปถ่าย (แตะรูปเพื่อเปิดขยาย)</div>
+              ${zonesHtml}
+            </div>
+            <div class="space-y-1.5">
+              <div class="text-xs font-bold text-slate-800">📦 รายการอะไหล่ที่เปลี่ยน (${parts.length} รายการ)</div>
+              ${partsHtml}
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">หมายเหตุ / เหตุผล (จำเป็นหากกดส่งกลับแก้ไข)</label>
+              <textarea id="mobPdDetailRemarks" rows="2" placeholder="ระบุหมายเหตุการตรวจรับ หรือจุดที่ให้ทีมแก้ไขเพิ่มเติม..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-orange-500/30"></textarea>
+            </div>
+          </div>
+          <div class="p-3 bg-slate-50 border-t border-slate-200 grid grid-cols-2 gap-2 shrink-0">
+            <button type="button" onclick="submitMobilePdRepairDecision('${escMobPdHtml_(p.docNo)}', 'APPROVE')" class="py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs shadow-sm active:scale-95 transition">
+              ✅ ยืนยันอนุมัติใบซ่อม
+            </button>
+            <button type="button" onclick="submitMobilePdRepairDecision('${escMobPdHtml_(p.docNo)}', 'REJECT')" class="py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold text-xs shadow-sm active:scale-95 transition">
+              ↩️ ส่งกลับแก้ไข
+            </button>
+          </div>
+        </div>
+      `;
+      modal.classList.remove('hidden');
+    }
+
+    function closeMobilePdRepairDetail() {
+      const modal = document.getElementById('mobPdRepairDetailModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    async function submitMobilePdRepairDecision(docNo, decision) {
+      const remEl = document.getElementById('mobPdDetailRemarks');
+      const comment = remEl ? remEl.value.trim() : '';
+      if (decision === 'REJECT' && !comment) {
+        alert('กรุณาระบุเหตุผลหรือจุดที่ต้องการให้แก้ไขด้วยครับ');
+        if (remEl) remEl.focus();
+        return;
+      }
+      closeMobilePdRepairDetail();
+      await handleApproveAction(docNo, decision, {
+        skipConfirm: true,
+        comment: comment || (decision === 'APPROVE' ? 'ตรวจสอบรายละเอียดและอนุมัติผ่าน LINE LIFF' : '')
+      });
     }
 
     function switchApprovalTab(tab) {
