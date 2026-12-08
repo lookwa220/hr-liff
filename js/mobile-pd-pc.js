@@ -1869,19 +1869,51 @@
     let mobilePdTrialMachinesCache = [];
     let mobilePdTrialProductsCache = [];
     let mobilePdTrialPhotos = { detail: '', trouble: '', cause: '', solution: '' };
+    let mobilePdTrialPendingPhotos = 0;
+
+    function inferMobilePdDivisionFromDept_(deptStr) {
+      const s = String(deptStr || '').trim().toUpperCase();
+      if (!s) return '';
+      if (/PD-F|PDF|FORG|ขึ้นรูป/.test(s)) return 'FORGING';
+      if (/PD-M|PDM|MACH|กลึง/.test(s)) return 'PDM';
+      return '';
+    }
+
+    function updateMobilePdTrialDeptHint_() {
+      const hintEl = document.getElementById('mobPdTrialDeptHint');
+      const deptSel = document.getElementById('mobPdTrialDepartment');
+      if (!hintEl || !deptSel) return;
+      const user = (state && state.currentUser) || {};
+      const recDept = user.department || user.Department || '';
+      const inferredDiv = inferMobilePdDivisionFromDept_(recDept);
+      const chosenDiv = String(deptSel.value || '').toUpperCase();
+
+      if (!recDept && !inferredDiv) {
+        hintEl.classList.add('hidden');
+        return;
+      }
+      if (inferredDiv && chosenDiv && inferredDiv !== chosenDiv) {
+        hintEl.className = 'text-[11px] px-2.5 py-1.5 rounded-xl border bg-amber-50 border-amber-300 text-amber-900 font-medium';
+        hintEl.innerHTML = `⚠️ <b>โปรดตรวจสอบสายงาน:</b> คุณอยู่แผนก <b>${recDept}</b> (${inferredDiv}) แต่กำลังเลือกส่งสายงาน <b>${chosenDiv}</b>`;
+        hintEl.classList.remove('hidden');
+      } else {
+        hintEl.className = 'text-[11px] px-2.5 py-1.5 rounded-xl border bg-slate-50 border-slate-200 text-slate-600';
+        hintEl.innerHTML = `👤 <b>แผนกผู้บันทึก:</b> ${recDept || inferredDiv}${inferredDiv ? ` (${inferredDiv})` : ''}`;
+        hintEl.classList.remove('hidden');
+      }
+    }
 
     async function loadMobilePdTrialView() {
       // Set default trial date to today (local Thai date)
       const dateEl = document.getElementById('mobPdTrialDate');
-      if (dateEl && !dateEl.value) {
-        dateEl.value = new Date().toISOString().slice(0, 10);
-      }
+      const todayThai = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
 
       // Reset form & photos
       const form = document.getElementById('mobPdTrialForm');
       if (form) form.reset();
-      if (dateEl) dateEl.value = new Date().toISOString().slice(0, 10);
+      if (dateEl) dateEl.value = todayThai;
 
+      mobilePdTrialPendingPhotos = 0;
       mobilePdTrialPhotos = { detail: '', trouble: '', cause: '', solution: '' };
       ['detail', 'trouble', 'cause', 'solution'].forEach(k => {
         const box = document.getElementById(`mobPdPreviewBox${k.charAt(0).toUpperCase() + k.slice(1)}`);
@@ -1892,16 +1924,25 @@
         if (file) file.value = '';
       });
 
-      // Populate user info
+      // Populate user info & auto-detect PD division
       const user = (state && state.currentUser) || {};
       const empId = user.employeeCode || user.employeeId || user.empId || '';
       const fullName = user.fullName || user.name || '';
       const actionNameEl = document.getElementById('mobPdTrialActionByName');
       const actionEmpIdEl = document.getElementById('mobPdTrialActionByEmpId');
-      if (actionNameEl && !actionNameEl.value) {
+      if (actionNameEl) {
         actionNameEl.value = fullName ? `${fullName}${empId ? ' (' + empId + ')' : ''}` : '';
       }
       if (actionEmpIdEl) actionEmpIdEl.value = empId;
+
+      const inferredDiv = inferMobilePdDivisionFromDept_(user.department || user.Department || '');
+      const deptSel = document.getElementById('mobPdTrialDepartment');
+      if (deptSel && inferredDiv) {
+        deptSel.value = inferredDiv;
+        handleMobilePdTrialDeptChange(inferredDiv);
+      } else {
+        updateMobilePdTrialDeptHint_();
+      }
 
       // Reset gain badge & results
       calculateMobilePdTrialGain();
@@ -1933,6 +1974,7 @@
         if (dept === 'FORGING' && typeSelect.value === 'Tool') typeSelect.value = 'Dies';
         else if (dept === 'PDM' && typeSelect.value === 'Dies') typeSelect.value = 'Tool';
       }
+      updateMobilePdTrialDeptHint_();
     }
 
     function filterMobilePdTrialParts(query) {
@@ -2115,6 +2157,7 @@
       const file = input && input.files && input.files[0];
       if (!file) return;
 
+      mobilePdTrialPendingPhotos++;
       try {
         const compressedBase64 = await compressPdMobileImage(file);
         mobilePdTrialPhotos[slotKey] = compressedBase64;
@@ -2127,6 +2170,8 @@
       } catch (err) {
         console.error('Trial image compression error:', err);
         showToast('บีบอัดรูปภาพล้มเหลว กรุณาลองใหม่อีกครั้ง', 'error');
+      } finally {
+        mobilePdTrialPendingPhotos = Math.max(0, mobilePdTrialPendingPhotos - 1);
       }
     }
 
@@ -2186,6 +2231,10 @@
 
     async function handleMobilePdTrialSubmit(e) {
       e.preventDefault();
+      if (mobilePdTrialPendingPhotos > 0) {
+        showToast('กรุณารอสักครู่ กำลังย่อรูปภาพ...', 'warning');
+        return;
+      }
 
       // Read Part
       const partSearchInput = document.getElementById('mobPdTrialPartSearchInput');
@@ -2238,13 +2287,21 @@
 
       const user = (state && state.currentUser) || {};
       const callerEmpId = user.employeeCode || user.employeeId || user.empId || '';
+      const recorderDeptStr = user.department || user.Department || '';
+      const inferredDiv = inferMobilePdDivisionFromDept_(recorderDeptStr);
+      const chosenDept = document.getElementById('mobPdTrialDepartment')?.value || 'FORGING';
+      if (inferredDiv && chosenDept !== inferredDiv) {
+        if (!confirm(`คุณอยู่แผนก "${recorderDeptStr}" (${inferredDiv}) แต่เลือกส่งสายงาน "${chosenDept}" ต้องการบันทึกต่อหรือไม่?`)) {
+          return;
+        }
+      }
 
       const resultRadio = document.querySelector('input[name="mobPdTrialResult"]:checked');
       const resultStatus = resultRadio ? resultRadio.value : 'OK';
 
       const payload = {
         TrialDate: document.getElementById('mobPdTrialDate')?.value || '',
-        Department: document.getElementById('mobPdTrialDepartment')?.value || 'FORGING',
+        Department: chosenDept,
         TrialType: document.getElementById('mobPdTrialType')?.value || 'Tool',
         TrialTime: document.getElementById('mobPdTrialTime')?.value || '1',
         PartNo: partNoVal,
@@ -2254,6 +2311,7 @@
         ImplementationPhase: (document.getElementById('mobPdTrialPhase')?.value || '').trim(),
         ActionByEmpId: document.getElementById('mobPdTrialActionByEmpId')?.value || callerEmpId,
         ActionByName: (document.getElementById('mobPdTrialActionByName')?.value || '').trim() || (user.fullName || user.name || ''),
+        ActionByDepartment: recorderDeptStr,
 
         DetailDesc: detailDesc,
         DetailPhotoBase64: mobilePdTrialPhotos.detail || '',
@@ -2286,7 +2344,7 @@
       }
 
       try {
-        const res = await jsonpRequest({
+        const res = await postApiRequest({
           action: 'submitMobilePdTrialRecord',
           payload: payload,
           empId: callerEmpId
