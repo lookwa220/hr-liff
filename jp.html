@@ -502,7 +502,49 @@
       </section>
 
       <!-- =========================================================
-           TAB 4: 設定 (Telegram Pairing + Language Toggle)
+           TAB 4: 名刺 (Central Business Cards Hub — Search, AI Scan, CRUD)
+           ========================================================= -->
+      <section id="panelCards" role="tabpanel" aria-labelledby="tabBtnCards" hidden class="space-y-3.5">
+        <!-- Top CTA + Search Bar -->
+        <div class="bg-white rounded-3xl border border-slate-200 p-3.5 shadow-sm space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900">📇 名刺ライブラリ（社内共有）</h2>
+              <p class="text-[11px] text-slate-500 mt-0.5"><span id="jpBcTotalCount">0</span> 件表示中 <span id="jpBcActiveFilter" class="text-blue-700 font-semibold"></span></p>
+            </div>
+            <button type="button" id="btnJpBcOpenAdd"
+              class="jp-tap px-3.5 rounded-2xl bg-violet-700 hover:bg-violet-800 text-white text-xs font-bold shadow-sm shrink-0 active:scale-95 transition">
+              ＋ 📷 名刺登録
+            </button>
+          </div>
+
+          <div class="relative">
+            <label for="jpBcSearchInput" class="sr-only">名刺を検索</label>
+            <input id="jpBcSearchInput" type="search" placeholder="氏名・会社名・電話・#タグで検索..."
+              class="w-full pl-3.5 pr-10 py-2 rounded-2xl border border-slate-300 bg-slate-50 focus:bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-violet-600">
+            <button type="button" id="btnJpBcClearSearch" aria-label="検索をクリア"
+              class="hidden absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-slate-200 text-slate-600 text-xs font-bold flex items-center justify-center">✕</button>
+          </div>
+
+          <!-- Dynamic Tag Filter Chips -->
+          <div id="jpBcTagFilterBar" class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            <button type="button" data-bc-tag="" aria-pressed="true"
+              class="min-h-[36px] px-3 rounded-xl text-xs font-bold bg-violet-700 text-white shrink-0 transition">すべて</button>
+          </div>
+        </div>
+
+        <!-- Loading indicator -->
+        <div id="jpBcLoading" class="hidden bg-white rounded-2xl border border-slate-200 p-6 text-center space-y-2">
+          <div class="w-7 h-7 mx-auto border-4 border-violet-200 border-t-violet-700 rounded-full animate-spin" aria-hidden="true"></div>
+          <p class="text-xs font-semibold text-slate-600">名刺データを読み込み中...</p>
+        </div>
+
+        <!-- Cards List -->
+        <div id="jpBcListContainer" class="space-y-2.5"></div>
+      </section>
+
+      <!-- =========================================================
+           TAB 5: 設定 (Telegram Pairing + Language Toggle)
            ========================================================= -->
       <section id="panelSettings" role="tabpanel" aria-labelledby="tabBtnSettings" hidden class="space-y-4">
 
@@ -575,9 +617,9 @@
       </section>
     </main>
 
-    <!-- Fixed 4-Tab Bottom Navigation -->
+    <!-- Fixed 5-Tab Bottom Navigation -->
     <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 shadow-lg jp-bottom-nav" aria-label="メインメニュー">
-      <div role="tablist" aria-label="メインメニュー" class="max-w-xl mx-auto grid grid-cols-4">
+      <div role="tablist" aria-label="メインメニュー" class="max-w-xl mx-auto grid grid-cols-5">
         <button type="button" role="tab" id="tabBtnApprovals" aria-controls="panelApprovals" aria-selected="true"
           class="jp-bottom-tab min-h-[60px] flex flex-col items-center justify-center gap-0.5 text-[11px]">
           <span class="relative text-lg leading-none" aria-hidden="true">
@@ -595,6 +637,11 @@
           class="jp-bottom-tab min-h-[60px] flex flex-col items-center justify-center gap-0.5 text-[11px]">
           <span class="text-lg leading-none" aria-hidden="true">🏢</span>
           <span>会議室</span>
+        </button>
+        <button type="button" role="tab" id="tabBtnCards" aria-controls="panelCards" aria-selected="false"
+          class="jp-bottom-tab min-h-[60px] flex flex-col items-center justify-center gap-0.5 text-[11px]">
+          <span class="text-lg leading-none" aria-hidden="true">📇</span>
+          <span>名刺</span>
         </button>
         <button type="button" role="tab" id="tabBtnSettings" aria-controls="panelSettings" aria-selected="false"
           class="jp-bottom-tab min-h-[60px] flex flex-col items-center justify-center gap-0.5 text-[11px]">
@@ -690,6 +737,207 @@
     </div>
   </dialog>
 
-  <script src="js/jp-portal.js?v=3.10.16"></script>
+  <!-- =========================================================
+       NATIVE DIALOG 4: Business Card Detail Modal
+       ========================================================= -->
+  <dialog id="jpBcDetailDialog" class="jp-dialog" closedby="any" aria-labelledby="jpBcDetailTitle">
+    <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-violet-900 text-white px-4 py-3.5 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <p id="jpBcDetailSub" class="text-[11px] font-mono text-violet-200 truncate">BC-</p>
+          <h2 id="jpBcDetailTitle" class="text-sm font-bold truncate">名刺詳細</h2>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" id="btnJpBcTranslateToggle" aria-pressed="false" class="hidden jp-orig-btn">🌐 日本語訳</button>
+          <button type="button" id="btnJpBcDetailClose" aria-label="閉じる"
+            class="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-base flex items-center justify-center">✕</button>
+        </div>
+      </div>
+
+      <div id="jpBcDetailBody" class="p-4 space-y-3.5 text-sm text-slate-800"></div>
+
+      <div class="border-t border-slate-200 bg-slate-50 px-4 py-3 flex items-center gap-2">
+        <button type="button" id="btnJpBcDetailEdit" class="jp-tap flex-1 rounded-xl bg-violet-700 hover:bg-violet-800 text-white font-bold text-xs shadow-sm">
+          ✏️ 編集する
+        </button>
+        <button type="button" id="btnJpBcDetailDelete" class="hidden jp-tap px-4 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs">
+          🗑️ 削除
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- =========================================================
+       NATIVE DIALOG 5: Add / Edit Business Card & Dual-Side AI Scan
+       ========================================================= -->
+  <dialog id="jpBcFormDialog" class="jp-dialog" closedby="any" aria-labelledby="jpBcFormDialogTitle">
+    <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-slate-900 text-white px-4 py-3.5 flex items-center justify-between gap-2">
+        <h2 id="jpBcFormDialogTitle" class="text-sm font-bold">📇 名刺を新規登録</h2>
+        <button type="button" id="btnJpBcFormClose" aria-label="閉じる"
+          class="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-base flex items-center justify-center">✕</button>
+      </div>
+
+      <form id="jpBcForm" class="p-4 space-y-3.5" novalidate>
+        <!-- Dual-Side Photo Picker (no capture attribute for iOS Camera + Photo Library support) -->
+        <fieldset class="space-y-2">
+          <legend class="text-xs font-bold text-slate-700">1. 名刺の写真（表面・裏面対応）</legend>
+          <div class="grid grid-cols-2 gap-2">
+            <div class="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-2.5 text-center space-y-2">
+              <p class="text-[11px] font-bold text-slate-700">表面（必須推奨）</p>
+              <div id="jpBcFrontPreviewWrap" class="hidden relative">
+                <img id="jpBcFrontPreviewImg" src="" alt="名刺表面プレビュー" class="w-full h-24 object-cover rounded-xl border border-slate-200">
+                <button type="button" id="btnJpBcClearFront" aria-label="表面画像を削除"
+                  class="absolute top-1 right-1 w-7 h-7 rounded-full bg-black/70 text-white text-xs font-bold">✕</button>
+              </div>
+              <label for="jpBcFrontFile" class="jp-tap w-full inline-flex items-center justify-center rounded-xl bg-white border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer px-2">
+                📷 表面を選択
+              </label>
+              <input id="jpBcFrontFile" type="file" accept="image/*" class="sr-only">
+            </div>
+
+            <div class="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-2.5 text-center space-y-2">
+              <p class="text-[11px] font-bold text-slate-700">裏面（任意）</p>
+              <div id="jpBcBackPreviewWrap" class="hidden relative">
+                <img id="jpBcBackPreviewImg" src="" alt="名刺裏面プレビュー" class="w-full h-24 object-cover rounded-xl border border-slate-200">
+                <button type="button" id="btnJpBcClearBack" aria-label="裏面画像を削除"
+                  class="absolute top-1 right-1 w-7 h-7 rounded-full bg-black/70 text-white text-xs font-bold">✕</button>
+              </div>
+              <label for="jpBcBackFile" class="jp-tap w-full inline-flex items-center justify-center rounded-xl bg-white border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer px-2">
+                📷 裏面を選択
+              </label>
+              <input id="jpBcBackFile" type="file" accept="image/*" class="sr-only">
+            </div>
+          </div>
+
+          <button type="button" id="btnJpBcAiScan"
+            class="jp-tap w-full rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-700 hover:from-indigo-700 hover:to-violet-800 text-white font-bold text-xs shadow-md active:scale-[0.99] transition">
+            ⚡ AI で名刺を読み取る（表・裏自動合成）
+          </button>
+        </fieldset>
+
+        <!-- Rule 38 Visual Duplicate Comparison Banner (No Silent Overwrite) -->
+        <div id="jpBcDupCompareBanner" class="hidden rounded-2xl border-2 border-amber-400 bg-amber-50 p-3 space-y-2 text-xs">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-amber-950">⚠️ 既存の名刺と類似しています</span>
+            <span id="jpBcDupReasonBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-200 text-amber-900">類似候補</span>
+          </div>
+          <div class="bg-white rounded-xl border border-amber-200 p-2.5 space-y-1 text-[11px]">
+            <div><span class="font-bold text-slate-500">読取結果：</span><span id="jpBcDupNewInfo" class="font-semibold text-slate-900">—</span></div>
+            <div><span class="font-bold text-amber-700">登録済み：</span><span id="jpBcDupOldInfo" class="font-semibold text-amber-950">—</span></div>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" id="btnJpBcChooseUpdate" class="min-h-[42px] px-2 rounded-xl bg-amber-600 text-white font-bold text-[11px]">🔄 既存を上書き更新</button>
+            <button type="button" id="btnJpBcKeepAsNew" class="min-h-[42px] px-2 rounded-xl bg-white border border-amber-300 text-amber-900 font-bold text-[11px]">➕ 新規のまま続行</button>
+          </div>
+        </div>
+
+        <!-- Contact & Company Inputs -->
+        <div class="space-y-2.5">
+          <div>
+            <label for="jpBcContactName" class="block text-xs font-bold text-slate-700 mb-1">氏名 <span class="text-rose-600">*</span></label>
+            <input id="jpBcContactName" type="text" required placeholder="例：山田 太郎 / Taro Yamada"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900">
+          </div>
+          <div>
+            <label for="jpBcCompanyName" class="block text-xs font-bold text-slate-700 mb-1">会社名 <span class="text-rose-600">*</span></label>
+            <input id="jpBcCompanyName" type="text" required placeholder="例：〇〇株式会社 / ABC Co., Ltd."
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900">
+          </div>
+          <div>
+            <label for="jpBcPosition" class="block text-xs font-bold text-slate-700 mb-1">役職・部署</label>
+            <input id="jpBcPosition" type="text" placeholder="例：営業部長 / Sales Manager"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900">
+          </div>
+          <div>
+            <label for="jpBcPhone" class="block text-xs font-bold text-slate-700 mb-1">電話番号（複数可・カンマ区切り）</label>
+            <input id="jpBcPhone" type="tel" placeholder="例：081-234-5678, 02-123-4567"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900">
+          </div>
+          <div>
+            <label for="jpBcEmail" class="block text-xs font-bold text-slate-700 mb-1">メールアドレス（複数可・カンマ区切り）</label>
+            <input id="jpBcEmail" type="email" multiple placeholder="例：taro@example.com"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900">
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label for="jpBcWebsite" class="block text-xs font-bold text-slate-700 mb-1">Webサイト</label>
+              <input id="jpBcWebsite" type="text" placeholder="https://..."
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900">
+            </div>
+            <div>
+              <label for="jpBcLineId" class="block text-xs font-bold text-slate-700 mb-1">LINE ID</label>
+              <input id="jpBcLineId" type="text" placeholder="例：@company"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900">
+            </div>
+          </div>
+          <div>
+            <label for="jpBcAddress" class="block text-xs font-bold text-slate-700 mb-1">住所・工場拠点</label>
+            <textarea id="jpBcAddress" rows="2" placeholder="住所・工業団地名など"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900"></textarea>
+          </div>
+
+          <!-- Tag Chips Builder -->
+          <div class="space-y-1.5">
+            <label for="jpBcTagInput" class="block text-xs font-bold text-slate-700">タグ（#不要・追加ボタンまたはEnter）</label>
+            <div class="flex gap-2">
+              <input id="jpBcTagInput" type="text" placeholder="例：顧客、金型、熱処理"
+                class="flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900">
+              <button type="button" id="btnJpBcAddTag" class="jp-tap px-4 rounded-xl bg-slate-800 text-white text-xs font-bold shrink-0">追加</button>
+            </div>
+            <div id="jpBcFormTagsList" class="flex flex-wrap gap-1.5"></div>
+          </div>
+
+          <div>
+            <label for="jpBcNotes" class="block text-xs font-bold text-slate-700 mb-1">メモ（日本語可・タイ語併記で社内共有されます）</label>
+            <textarea id="jpBcNotes" rows="2" placeholder="例：品質監査窓口、見積依頼済み"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900"></textarea>
+          </div>
+        </div>
+
+        <button type="submit" id="btnJpBcSubmit"
+          class="jp-tap w-full rounded-2xl bg-violet-700 hover:bg-violet-800 text-white font-bold text-sm shadow-md active:scale-[0.99] transition">
+          💾 名刺を保存する
+        </button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- =========================================================
+       NATIVE DIALOG 6: Server-Side Duplicate Found Choice Modal
+       ========================================================= -->
+  <dialog id="jpBcDupDialog" class="jp-dialog" closedby="any" aria-labelledby="jpBcDupDialogTitle">
+    <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-amber-600 text-white px-4 py-3.5 flex items-center justify-between gap-2">
+        <h2 id="jpBcDupDialogTitle" class="text-sm font-bold">⚠️ 重複する名刺が見つかりました</h2>
+        <button type="button" id="btnJpBcDupClose" aria-label="閉じる"
+          class="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-base flex items-center justify-center">✕</button>
+      </div>
+      <div class="p-4 space-y-3.5 text-xs">
+        <p id="jpBcDupDialogMsg" class="text-slate-600 leading-relaxed"></p>
+        <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span id="jpBcDupExistName" class="font-bold text-slate-900">—</span>
+            <span id="jpBcDupExistId" class="font-mono text-[10px] px-2 py-0.5 rounded bg-violet-100 text-violet-800 font-bold">—</span>
+          </div>
+          <div id="jpBcDupExistCompany" class="text-violet-800 font-semibold">—</div>
+          <div id="jpBcDupExistTags" class="flex flex-wrap gap-1 pt-1"></div>
+        </div>
+        <div class="space-y-2">
+          <button type="button" id="btnJpBcDupMerge" class="jp-tap w-full rounded-xl bg-violet-700 hover:bg-violet-800 text-white font-bold text-xs shadow-sm">
+            🏷️ 既存カードにタグ・メモを統合（推奨）
+          </button>
+          <button type="button" id="btnJpBcDupForce" class="jp-tap w-full rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 font-bold text-xs">
+            ➕ 別カードとして新規保存する
+          </button>
+          <button type="button" id="btnJpBcDupCancel" class="min-h-[42px] w-full text-slate-500 font-bold text-xs">
+            キャンセル
+          </button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="js/jp-portal.js?v=3.10.17"></script>
 </body>
 </html>

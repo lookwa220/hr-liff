@@ -68,6 +68,28 @@
       pendingInput: '',
       pendingOutput: '',
       history: []
+    },
+    bc: {
+      cards: [],
+      topTags: [],
+      canDelete: false,
+      loaded: false,
+      query: '',
+      activeTag: '',
+      detailCard: null,
+      detailSide: 'front',
+      detailShowJa: false,
+      detailTranslatedCache: {},
+      editingCardId: '',
+      frontBase64: '',
+      backBase64: '',
+      frontExistingUrl: '',
+      backExistingUrl: '',
+      formTags: [],
+      detectedDup: null,
+      pendingDupPayload: null,
+      pendingDupCard: null,
+      pendingCompressCount: 0
     }
   };
   window.jpPortalState = state;
@@ -234,12 +256,13 @@
   }
 
   // ==========================================================================
-  // 3. ACCESSIBLE TABS (MAIN 4 TABS + 3 APPROVAL SUB-TABS)
+  // 3. ACCESSIBLE TABS (MAIN 5 TABS + 3 APPROVAL SUB-TABS)
   // ==========================================================================
   const MAIN_TABS = [
     { key: 'approvals', btnId: 'tabBtnApprovals', panelId: 'panelApprovals' },
     { key: 'translate', btnId: 'tabBtnTranslate', panelId: 'panelTranslate' },
     { key: 'rooms', btnId: 'tabBtnRooms', panelId: 'panelRooms' },
+    { key: 'cards', btnId: 'tabBtnCards', panelId: 'panelCards' },
     { key: 'settings', btnId: 'tabBtnSettings', panelId: 'panelSettings' }
   ];
 
@@ -270,6 +293,8 @@
       ensureLiveInterpreterBootstrap_();
     } else if (valid === 'rooms' && !state.roomsLoaded) {
       loadJpRoomData();
+    } else if (valid === 'cards' && !state.bc.loaded) {
+      loadJpBusinessCards(false);
     } else if (valid === 'settings') {
       loadJpTelegramStatus();
       syncLangButtons_();
@@ -1966,6 +1991,875 @@
   }
 
   // ==========================================================================
+  // 8B. TAB 4: 名刺 (CENTRAL BUSINESS CARDS HUB — SEARCH, AI SCAN, CRUD)
+  // ==========================================================================
+  function hasThaiText_(str) {
+    return /[\u0E00-\u0E7F]/.test(String(str || ''));
+  }
+
+  function cardHasThaiText_(card) {
+    if (!card) return false;
+    const joined = [
+      card.companyName,
+      card.contactName,
+      card.position,
+      card.department,
+      card.address,
+      card.notes,
+      Array.isArray(card.tags) ? card.tags.join(' ') : ''
+    ].join(' ');
+    return hasThaiText_(joined);
+  }
+
+  function cleanDialPhone_(phone) {
+    return String(phone || '').replace(/[^\d+]/g, '');
+  }
+
+  function prioritizePhones_(phones) {
+    const arr = Array.isArray(phones) ? phones.filter(Boolean) : [];
+    const isMob = (p) => {
+      const d = String(p).replace(/\D/g, '');
+      return d.length === 10 && (d.startsWith('06') || d.startsWith('08') || d.startsWith('09'));
+    };
+    return arr.slice().sort((a, b) => (isMob(b) ? 1 : 0) - (isMob(a) ? 1 : 0));
+  }
+
+  async function loadJpBusinessCards(silent) {
+    const bc = state.bc;
+    if (!bc.loaded && bc.cards.length === 0) {
+      try {
+        const cached = localStorage.getItem('MINAMIDA_JP_BC_CACHE');
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            bc.cards = parsed;
+            rebuildBcTopTags_();
+            renderJpBcTagBar_();
+            renderJpBcList_();
+          }
+        }
+      } catch (e) {}
+    }
+
+    const loader = $('jpBcLoading');
+    if (!silent && bc.cards.length === 0 && loader) loader.classList.remove('hidden');
+
+    try {
+      const res = await postApiRequest({ action: 'getJpBusinessCards', query: '', tags: [] });
+      if (!res || !res.success) {
+        if (!silent) showToast((res && res.error) || '名刺データの取得に失敗しました', 'error');
+        return;
+      }
+      bc.cards = Array.isArray(res.cards) ? res.cards : [];
+      bc.topTags = Array.isArray(res.topTags) ? res.topTags : [];
+      bc.canDelete = Boolean(res.canDelete);
+      bc.loaded = true;
+      if (!bc.topTags.length) rebuildBcTopTags_();
+      try {
+        localStorage.setItem('MINAMIDA_JP_BC_CACHE', JSON.stringify(bc.cards.slice(0, 300)));
+      } catch (e) {}
+      renderJpBcTagBar_();
+      renderJpBcList_();
+    } catch (err) {
+      if (!silent) showToast('名刺読込エラー: ' + err.message, 'error');
+    } finally {
+      if (loader) loader.classList.add('hidden');
+    }
+  }
+
+  function rebuildBcTopTags_() {
+    const counts = {};
+    state.bc.cards.forEach(c => {
+      (Array.isArray(c.tags) ? c.tags : []).forEach(t => {
+        const clean = String(t || '').replace(/^#/, '').trim();
+        if (clean) counts[clean] = (counts[clean] || 0) + 1;
+      });
+    });
+    state.bc.topTags = Object.keys(counts)
+      .map(t => ({ tag: t, count: counts[t] }))
+      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
+      .slice(0, 20);
+  }
+
+  function renderJpBcTagBar_() {
+    const bar = $('jpBcTagFilterBar');
+    if (!bar) return;
+    const active = state.bc.activeTag;
+    const makeBtn = (tag, label) => {
+      const selected = active === tag;
+      return '<button type="button" data-bc-tag="' + escapeHtml_(tag) + '" aria-pressed="' + (selected ? 'true' : 'false') + '" ' +
+        'class="min-h-[36px] px-3 rounded-xl text-xs font-bold shrink-0 transition ' +
+        (selected ? 'bg-violet-700 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-violet-50 hover:text-violet-800') + '">' +
+        escapeHtml_(label) + '</button>';
+    };
+    const chips = [makeBtn('', 'すべて')];
+    state.bc.topTags.forEach(item => {
+      chips.push(makeBtn(item.tag, '#' + item.tag + ' (' + item.count + ')'));
+    });
+    bar.innerHTML = chips.join('');
+  }
+
+  function getFilteredBcList_() {
+    const bc = state.bc;
+    let list = bc.cards || [];
+    if (bc.query) {
+      const tokens = bc.query.toLowerCase().split(/[\s#]+/).filter(Boolean);
+      if (tokens.length > 0) {
+        list = list.filter(c => {
+          const full = [
+            c.cardId, c.contactName, c.companyName, c.position, c.department,
+            Array.isArray(c.phones) ? c.phones.join(' ') : '',
+            Array.isArray(c.emails) ? c.emails.join(' ') : '',
+            c.lineId, c.website, c.address,
+            Array.isArray(c.tags) ? c.tags.join(' ') : '',
+            c.notes
+          ].join(' ').toLowerCase();
+          return tokens.every(tok => full.includes(tok));
+        });
+      }
+    }
+    if (bc.activeTag) {
+      const target = bc.activeTag.toLowerCase().replace(/^#/, '');
+      list = list.filter(c => Array.isArray(c.tags) && c.tags.some(t => String(t || '').toLowerCase().replace(/^#/, '') === target));
+    }
+    return list;
+  }
+
+  function renderJpBcList_() {
+    const wrap = $('jpBcListContainer');
+    if (!wrap) return;
+    const list = getFilteredBcList_();
+    if ($('jpBcTotalCount')) $('jpBcTotalCount').textContent = String(list.length);
+    if ($('jpBcActiveFilter')) {
+      const parts = [];
+      if (state.bc.activeTag) parts.push('#' + state.bc.activeTag);
+      if (state.bc.query) parts.push('「' + state.bc.query + '」');
+      $('jpBcActiveFilter').textContent = parts.length ? '・ 絞り込み：' + parts.join(' ') : '';
+    }
+
+    if (!list.length) {
+      wrap.innerHTML = '<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2 shadow-sm">' +
+        '<div class="text-3xl" aria-hidden="true">📇</div>' +
+        '<p class="text-sm font-bold text-slate-700">該当する名刺がありません</p>' +
+        '<p class="text-xs text-slate-400">検索条件を変更するか、右上の「名刺登録」から追加できます</p>' +
+        '</div>';
+      return;
+    }
+
+    wrap.innerHTML = list.slice(0, 100).map(c => {
+      const id = c.cardId || '';
+      const name = c.contactName || '氏名未登録';
+      const comp = c.companyName || '-';
+      const pos = c.position || c.department || '';
+      const phones = prioritizePhones_(c.phones);
+      const firstPhone = phones[0] || '';
+      const dial = cleanDialPhone_(firstPhone);
+      const frontImg = sanitizeHttpUrl_(c.imgFrontRef);
+      const thumbUrl = frontImg ? frontImg.replace('sz=w1200', 'sz=w200') : '';
+      const initials = (name !== '氏名未登録' ? name : comp).trim().slice(0, 2).toUpperCase() || 'BC';
+      const tags = Array.isArray(c.tags) ? c.tags : [];
+
+      return '<article class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm space-y-2.5" data-bc-id="' + escapeHtml_(id) + '">' +
+        '<div class="flex items-start gap-3">' +
+          (thumbUrl
+            ? '<button type="button" data-bc-action="detail" data-bc-id="' + escapeHtml_(id) + '" class="relative w-14 h-14 rounded-xl overflow-hidden bg-slate-100 border border-slate-200 shrink-0">' +
+                '<img src="' + escapeHtml_(thumbUrl) + '" alt="' + escapeHtml_(name) + '" loading="lazy" class="w-full h-full object-cover">' +
+                (c.hasBackImage ? '<span class="absolute bottom-0.5 right-0.5 px-1 bg-black/70 text-[9px] text-white rounded font-bold">2面</span>' : '') +
+              '</button>'
+            : '<button type="button" data-bc-action="detail" data-bc-id="' + escapeHtml_(id) + '" class="w-14 h-14 rounded-xl bg-gradient-to-br from-violet-600 to-indigo-700 text-white font-bold text-sm flex items-center justify-center shrink-0">' + escapeHtml_(initials) + '</button>') +
+          '<div class="flex-1 min-w-0">' +
+            '<div class="flex items-center justify-between gap-1.5">' +
+              '<button type="button" data-bc-action="detail" data-bc-id="' + escapeHtml_(id) + '" class="text-left text-sm font-bold text-slate-900 truncate hover:text-violet-700">' + escapeHtml_(name) + '</button>' +
+              '<span class="text-[10px] font-mono text-slate-400 shrink-0">' + escapeHtml_(id) + '</span>' +
+            '</div>' +
+            (pos ? '<p class="text-[11px] text-slate-500 truncate mt-0.5">' + escapeHtml_(pos) + '</p>' : '') +
+            '<p class="text-xs font-bold text-violet-800 truncate mt-0.5">' + escapeHtml_(comp) + '</p>' +
+          '</div>' +
+        '</div>' +
+        (tags.length > 0
+          ? '<div class="flex flex-wrap gap-1">' +
+              tags.slice(0, 6).map(t =>
+                '<button type="button" data-bc-action="filter-tag" data-tag="' + escapeHtml_(String(t).replace(/^#/, '')) + '" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-violet-50 text-violet-700 border border-violet-200/70">#' + escapeHtml_(String(t).replace(/^#/, '')) + '</button>'
+              ).join('') +
+            '</div>'
+          : '') +
+        '<div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">' +
+          (firstPhone
+            ? '<a href="tel:' + escapeHtml_(dial) + '" class="min-h-[40px] inline-flex items-center gap-1.5 px-3 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold">📞 ' + escapeHtml_(firstPhone) + '</a>'
+            : '<span class="text-[11px] text-slate-400">電話番号なし</span>') +
+          '<div class="flex items-center gap-1.5">' +
+            '<button type="button" data-bc-action="edit" data-bc-id="' + escapeHtml_(id) + '" class="min-h-[40px] px-2.5 rounded-xl bg-slate-100 hover:bg-violet-100 text-slate-700 hover:text-violet-800 text-xs font-bold">✏️ 編集</button>' +
+            '<button type="button" data-bc-action="detail" data-bc-id="' + escapeHtml_(id) + '" class="min-h-[40px] px-3 rounded-xl bg-violet-50 text-violet-800 border border-violet-200 text-xs font-bold">詳細 ›</button>' +
+          '</div>' +
+        '</div>' +
+      '</article>';
+    }).join('');
+  }
+
+  // Detail Dialog
+  function openJpBcDetailDialog_(cardId) {
+    const card = state.bc.cards.find(c => c.cardId === cardId);
+    if (!card) return;
+    state.bc.detailCard = card;
+    state.bc.detailSide = sanitizeHttpUrl_(card.imgFrontRef) ? 'front' : (sanitizeHttpUrl_(card.imgBackRef) ? 'back' : 'front');
+    state.bc.detailShowJa = false;
+
+    const trBtn = $('btnJpBcTranslateToggle');
+    if (trBtn) {
+      const showTr = cardHasThaiText_(card);
+      trBtn.classList.toggle('hidden', !showTr);
+      trBtn.setAttribute('aria-pressed', 'false');
+      trBtn.textContent = '🌐 日本語訳';
+    }
+    if ($('btnJpBcDetailDelete')) {
+      $('btnJpBcDetailDelete').classList.toggle('hidden', !state.bc.canDelete);
+    }
+
+    renderJpBcDetailBody_();
+    const dlg = $('jpBcDetailDialog');
+    if (dlg && typeof dlg.showModal === 'function') dlg.showModal();
+  }
+
+  function renderJpBcDetailBody_() {
+    const card = state.bc.detailCard;
+    if (!card) return;
+    const cached = state.bc.detailTranslatedCache[card.cardId];
+    const useJa = state.bc.detailShowJa && cached && cached.translated;
+    const view = useJa ? Object.assign({}, card, cached.translated) : card;
+
+    if ($('jpBcDetailSub')) $('jpBcDetailSub').textContent = (card.cardId || '-') + (useJa ? ' ・ 日本語訳表示中' : '');
+    if ($('jpBcDetailTitle')) $('jpBcDetailTitle').textContent = view.contactName || view.companyName || '名刺詳細';
+
+    const frontUrl = sanitizeHttpUrl_(card.imgFrontRef);
+    const backUrl = sanitizeHttpUrl_(card.imgBackRef);
+    const activeImg = state.bc.detailSide === 'back' && backUrl ? backUrl : (frontUrl || backUrl);
+
+    const phones = prioritizePhones_(card.phones);
+    const emails = Array.isArray(card.emails) ? card.emails.filter(Boolean) : [];
+    const tags = Array.isArray(view.tags) ? view.tags : [];
+    const safeWeb = sanitizeHttpUrl_(card.website && !/^https?:\/\//i.test(card.website) ? ('https://' + card.website) : card.website);
+
+    const imgSection = activeImg
+      ? '<div class="space-y-2">' +
+          '<button type="button" data-bc-detail-act="zoom-img" data-url="' + escapeHtml_(activeImg) + '" class="block w-full rounded-2xl overflow-hidden bg-slate-100 border border-slate-200">' +
+            '<img src="' + escapeHtml_(activeImg) + '" alt="名刺画像" class="w-full max-h-52 object-contain">' +
+          '</button>' +
+          ((frontUrl && backUrl)
+            ? '<div class="grid grid-cols-2 gap-2">' +
+                '<button type="button" data-bc-detail-act="side-front" class="min-h-[40px] rounded-xl text-xs font-bold ' + (state.bc.detailSide === 'front' ? 'bg-violet-700 text-white' : 'bg-slate-100 text-slate-700') + '">表面</button>' +
+                '<button type="button" data-bc-detail-act="side-back" class="min-h-[40px] rounded-xl text-xs font-bold ' + (state.bc.detailSide === 'back' ? 'bg-violet-700 text-white' : 'bg-slate-100 text-slate-700') + '">裏面</button>' +
+              '</div>'
+            : '') +
+        '</div>'
+      : '';
+
+    const phonesHtml = phones.length
+      ? '<div class="space-y-1.5">' +
+          phones.map(ph =>
+            '<a href="tel:' + escapeHtml_(cleanDialPhone_(ph)) + '" class="jp-tap w-full px-3.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 font-bold text-xs flex items-center justify-between gap-2">' +
+              '<span>📞 ' + escapeHtml_(ph) + '</span><span class="text-[11px]">電話をかける ↗</span>' +
+            '</a>'
+          ).join('') +
+        '</div>'
+      : '';
+
+    const emailsHtml = emails.length
+      ? '<div class="space-y-1.5">' +
+          emails.map(em =>
+            '<a href="mailto:' + escapeHtml_(em) + '" class="jp-tap w-full px-3.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-900 font-bold text-xs flex items-center justify-between gap-2">' +
+              '<span class="truncate">✉️ ' + escapeHtml_(em) + '</span><span class="text-[11px] shrink-0">メール ↗</span>' +
+            '</a>'
+          ).join('') +
+        '</div>'
+      : '';
+
+    const body = $('jpBcDetailBody');
+    if (body) {
+      body.innerHTML =
+        imgSection +
+        '<div class="bg-slate-50 rounded-2xl border border-slate-200 p-3.5 space-y-1">' +
+          '<p class="text-base font-bold text-slate-900">' + escapeHtml_(view.contactName || '氏名未登録') + '</p>' +
+          (view.position ? '<p class="text-xs text-slate-600">' + escapeHtml_(view.position) + '</p>' : '') +
+          '<p class="text-sm font-bold text-violet-800 pt-0.5">' + escapeHtml_(view.companyName || '-') + '</p>' +
+        '</div>' +
+        phonesHtml +
+        emailsHtml +
+        '<div class="grid grid-cols-2 gap-2">' +
+          (safeWeb ? '<a href="' + escapeHtml_(safeWeb) + '" target="_blank" rel="noopener noreferrer" class="min-h-[44px] px-3 rounded-xl bg-slate-100 border border-slate-200 text-slate-800 text-xs font-bold flex items-center justify-center gap-1">🌐 Webサイト ↗</a>' : '') +
+          (card.lineId ? '<button type="button" data-bc-detail-act="copy-line" data-line="' + escapeHtml_(card.lineId) + '" class="min-h-[44px] px-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center justify-center gap-1">💬 LINE: ' + escapeHtml_(card.lineId) + '</button>' : '') +
+        '</div>' +
+        (view.address ? '<div class="bg-slate-50 rounded-xl border border-slate-200 p-3 text-xs"><div class="text-[11px] font-bold text-slate-500 mb-0.5">📍 住所</div><p class="text-slate-800 leading-relaxed whitespace-pre-wrap">' + escapeHtml_(view.address) + '</p></div>' : '') +
+        (tags.length ? '<div class="flex flex-wrap gap-1.5">' + tags.map(t => '<span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-violet-50 text-violet-800 border border-violet-200">#' + escapeHtml_(String(t).replace(/^#/, '')) + '</span>').join('') + '</div>' : '') +
+        (view.notes ? '<div class="bg-amber-50/70 rounded-xl border border-amber-200 p-3 text-xs"><div class="text-[11px] font-bold text-amber-800 mb-0.5">📝 メモ</div><p class="text-slate-800 leading-relaxed whitespace-pre-wrap">' + escapeHtml_(view.notes) + '</p></div>' : '') +
+        '<p class="text-[11px] text-slate-400 text-right">登録：' + escapeHtml_(card.createdByName || card.createdBy || '-') + '（' + escapeHtml_(String(card.updatedAt || card.createdAt || '').slice(0, 10)) + '）</p>';
+    }
+  }
+
+  async function toggleJpBcDetailTranslate_() {
+    const card = state.bc.detailCard;
+    const btn = $('btnJpBcTranslateToggle');
+    if (!card || !btn) return;
+
+    if (state.bc.detailShowJa) {
+      state.bc.detailShowJa = false;
+      btn.setAttribute('aria-pressed', 'false');
+      btn.textContent = '🌐 日本語訳';
+      renderJpBcDetailBody_();
+      return;
+    }
+
+    if (state.bc.detailTranslatedCache[card.cardId]) {
+      state.bc.detailShowJa = true;
+      btn.setAttribute('aria-pressed', 'true');
+      btn.textContent = '原文';
+      renderJpBcDetailBody_();
+      return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = '翻訳中...';
+    try {
+      const res = await jsonpRequest(Object.assign({ action: 'translateJpBusinessCard', cardId: card.cardId }, getAuthParams_()), 35000);
+      if (res && res.success && res.translated) {
+        state.bc.detailTranslatedCache[card.cardId] = res;
+        state.bc.detailShowJa = true;
+        btn.setAttribute('aria-pressed', 'true');
+        btn.textContent = '原文';
+        renderJpBcDetailBody_();
+      } else {
+        showToast((res && res.error) || '翻訳に失敗しました', 'error');
+        btn.textContent = '🌐 日本語訳';
+      }
+    } catch (err) {
+      showToast('翻訳エラー: ' + err.message, 'error');
+      btn.textContent = '🌐 日本語訳';
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  // Client-Side Image Compression (Rule 26: max 1200px, JPEG 0.75, 10MB cap)
+  function compressCardImageFile_(file) {
+    return new Promise((resolve, reject) => {
+      if (!file) return reject(new Error('ファイルが見つかりません'));
+      if (file.size > 10 * 1024 * 1024) {
+        return reject(new Error('画像サイズは 10MB 以下にしてください'));
+      }
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('画像の読み込みに失敗しました'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('非対応の画像形式です（JPG/PNGをご利用ください）'));
+        img.onload = () => {
+          const maxDim = 1200;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+            else { w = Math.round((w * maxDim) / h); h = maxDim; }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', 0.75));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function updateBcPhotoPreview_(side) {
+    const isFront = side === 'front';
+    const src = isFront ? (state.bc.frontBase64 || state.bc.frontExistingUrl) : (state.bc.backBase64 || state.bc.backExistingUrl);
+    const wrap = $(isFront ? 'jpBcFrontPreviewWrap' : 'jpBcBackPreviewWrap');
+    const img = $(isFront ? 'jpBcFrontPreviewImg' : 'jpBcBackPreviewImg');
+    if (wrap) wrap.classList.toggle('hidden', !src);
+    if (img) img.src = src || '';
+  }
+
+  function renderJpBcFormTags_() {
+    const wrap = $('jpBcFormTagsList');
+    if (!wrap) return;
+    wrap.innerHTML = state.bc.formTags.map((t, idx) =>
+      '<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-violet-100 text-violet-900 text-xs font-bold">' +
+        '#' + escapeHtml_(t) +
+        '<button type="button" data-bc-rm-tag="' + idx + '" aria-label="タグ削除" class="w-5 h-5 rounded-full bg-violet-200 text-violet-900 text-[10px] font-bold">✕</button>' +
+      '</span>'
+    ).join('');
+  }
+
+  function addTagFromInput_() {
+    const inp = $('jpBcTagInput');
+    if (!inp) return;
+    const raw = inp.value.trim();
+    if (!raw) return;
+    raw.split(/[,、\s]+/).forEach(part => {
+      const clean = part.replace(/^#/, '').trim();
+      if (clean && !state.bc.formTags.some(t => t.toLowerCase() === clean.toLowerCase())) {
+        state.bc.formTags.push(clean);
+      }
+    });
+    inp.value = '';
+    renderJpBcFormTags_();
+  }
+
+  function openJpBcFormDialog_(existingCard) {
+    const bc = state.bc;
+    bc.editingCardId = existingCard ? (existingCard.cardId || '') : '';
+    bc.frontBase64 = '';
+    bc.backBase64 = '';
+    bc.frontExistingUrl = existingCard ? sanitizeHttpUrl_(existingCard.imgFrontRef) : '';
+    bc.backExistingUrl = existingCard ? sanitizeHttpUrl_(existingCard.imgBackRef) : '';
+    bc.formTags = existingCard && Array.isArray(existingCard.tags) ? existingCard.tags.map(t => String(t).replace(/^#/, '').trim()).filter(Boolean) : [];
+    bc.detectedDup = null;
+
+    if ($('jpBcFormDialogTitle')) $('jpBcFormDialogTitle').textContent = bc.editingCardId ? ('✏️ 名刺を編集 (' + bc.editingCardId + ')') : '📇 名刺を新規登録';
+    if ($('btnJpBcSubmit')) $('btnJpBcSubmit').textContent = bc.editingCardId ? '💾 変更を保存する' : '💾 名刺を保存する';
+    if ($('jpBcDupCompareBanner')) $('jpBcDupCompareBanner').classList.add('hidden');
+
+    if ($('jpBcContactName')) $('jpBcContactName').value = existingCard ? (existingCard.contactName || '') : '';
+    if ($('jpBcCompanyName')) $('jpBcCompanyName').value = existingCard ? (existingCard.companyName || '') : '';
+    if ($('jpBcPosition')) $('jpBcPosition').value = existingCard ? (existingCard.position || '') : '';
+    if ($('jpBcPhone')) $('jpBcPhone').value = existingCard && Array.isArray(existingCard.phones) ? existingCard.phones.join(', ') : '';
+    if ($('jpBcEmail')) $('jpBcEmail').value = existingCard && Array.isArray(existingCard.emails) ? existingCard.emails.join(', ') : '';
+    if ($('jpBcWebsite')) $('jpBcWebsite').value = existingCard ? (existingCard.website || '') : '';
+    if ($('jpBcLineId')) $('jpBcLineId').value = existingCard ? (existingCard.lineId || '') : '';
+    if ($('jpBcAddress')) $('jpBcAddress').value = existingCard ? (existingCard.address || '') : '';
+    if ($('jpBcNotes')) $('jpBcNotes').value = existingCard ? (existingCard.notes || '') : '';
+    if ($('jpBcTagInput')) $('jpBcTagInput').value = '';
+    if ($('jpBcFrontFile')) $('jpBcFrontFile').value = '';
+    if ($('jpBcBackFile')) $('jpBcBackFile').value = '';
+
+    updateBcPhotoPreview_('front');
+    updateBcPhotoPreview_('back');
+    renderJpBcFormTags_();
+
+    const dlg = $('jpBcFormDialog');
+    if (dlg && typeof dlg.showModal === 'function') dlg.showModal();
+  }
+
+  function findClientBcDuplicate_(parsed) {
+    const normName = String(parsed.contactName || '').trim().toLowerCase();
+    const normComp = String(parsed.companyName || '').trim().toLowerCase();
+    const normPhones = (Array.isArray(parsed.phones) ? parsed.phones : []).map(p => String(p).replace(/\D/g, '')).filter(d => d.length >= 8);
+    return (state.bc.cards || []).find(c => {
+      if (state.bc.editingCardId && c.cardId === state.bc.editingCardId) return false;
+      const cName = String(c.contactName || '').trim().toLowerCase();
+      const cComp = String(c.companyName || '').trim().toLowerCase();
+      if (normName && cName) {
+        if (normName === cName && (!normComp || !cComp || normComp === cComp || normComp.includes(cComp) || cComp.includes(normComp))) return true;
+        if (normPhones.length > 0) {
+          const cPhones = (c.phones || []).map(p => String(p).replace(/\D/g, '')).filter(d => d.length >= 8);
+          const matchMob = normPhones.filter(np => cPhones.includes(np)).some(d => d.length === 10 && (d.startsWith('06') || d.startsWith('08') || d.startsWith('09')));
+          if (matchMob && (!normComp || !cComp || normComp === cComp)) return true;
+        }
+      }
+      return false;
+    }) || null;
+  }
+
+  async function triggerJpBcAiScan_() {
+    const bc = state.bc;
+    if (bc.pendingCompressCount > 0) {
+      showToast('画像を処理中です。少しお待ちください', 'info');
+      return;
+    }
+    if (!bc.frontBase64 && !bc.backBase64) {
+      showToast('先に表面または裏面の画像を選択してください', 'error');
+      return;
+    }
+
+    const btn = $('btnJpBcAiScan');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = (bc.frontBase64 && bc.backBase64)
+        ? '⚡ AI が表・裏2面を読み取り中...'
+        : '⚡ AI が名刺を読み取り中...';
+    }
+    try {
+      const res = await postApiRequest({
+        action: 'scanJpBusinessCard',
+        frontImageBase64: bc.frontBase64,
+        backImageBase64: bc.backBase64
+      });
+      if (!res || !res.success || !res.data) {
+        showToast((res && res.error) || 'AI 読み取りに失敗しました', 'error');
+        return;
+      }
+      const d = res.data;
+      if (d.contactName && $('jpBcContactName')) $('jpBcContactName').value = d.contactName;
+      if (d.companyName && $('jpBcCompanyName')) $('jpBcCompanyName').value = d.companyName;
+      if (d.position && $('jpBcPosition')) $('jpBcPosition').value = d.position;
+      if (Array.isArray(d.phones) && d.phones.length && $('jpBcPhone')) $('jpBcPhone').value = prioritizePhones_(d.phones).join(', ');
+      if (Array.isArray(d.emails) && d.emails.length && $('jpBcEmail')) $('jpBcEmail').value = d.emails.join(', ');
+      if (d.website && $('jpBcWebsite')) $('jpBcWebsite').value = d.website;
+      if (d.lineId && $('jpBcLineId')) $('jpBcLineId').value = d.lineId;
+      if (d.address && $('jpBcAddress')) $('jpBcAddress').value = d.address;
+
+      // Rule 38: Keep notes & tags clean slate (never auto-fill); check duplicates without silent overwrite
+      const dup = findClientBcDuplicate_(d);
+      const banner = $('jpBcDupCompareBanner');
+      if (dup && banner) {
+        bc.detectedDup = dup;
+        if ($('jpBcDupNewInfo')) $('jpBcDupNewInfo').textContent = (d.contactName || '-') + '（' + (d.companyName || '-') + '）';
+        if ($('jpBcDupOldInfo')) $('jpBcDupOldInfo').textContent = (dup.contactName || '-') + '（' + (dup.companyName || '-') + '）[' + dup.cardId + ']';
+        banner.classList.remove('hidden');
+        showToast('AI 読み取り完了（類似する既存名刺が見つかりました）', 'info');
+      } else {
+        bc.detectedDup = null;
+        if (banner) banner.classList.add('hidden');
+        showToast('⚡ AI が名刺情報を入力しました！内容をご確認のうえ保存してください', 'success');
+      }
+    } catch (err) {
+      showToast('スキャンエラー: ' + err.message, 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '⚡ AI で名刺を読み取る（表・裏自動合成）';
+      }
+    }
+  }
+
+  async function handleSubmitJpBc_(e, forceSave) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    const bc = state.bc;
+    if (state.submitting || bc.pendingCompressCount > 0) return;
+
+    addTagFromInput_();
+    const contactName = ($('jpBcContactName') ? $('jpBcContactName').value : '').trim();
+    const companyName = ($('jpBcCompanyName') ? $('jpBcCompanyName').value : '').trim();
+    if (!contactName && !companyName) {
+      showToast('氏名または会社名を入力してください', 'error');
+      return;
+    }
+
+    const payload = {
+      action: 'saveJpBusinessCard',
+      cardId: bc.editingCardId || '',
+      forceSave: Boolean(forceSave),
+      contactName: contactName,
+      companyName: companyName,
+      position: ($('jpBcPosition') ? $('jpBcPosition').value : '').trim(),
+      phones: ($('jpBcPhone') ? $('jpBcPhone').value : '').split(/[,;\n]+/).map(s => s.trim()).filter(Boolean),
+      emails: ($('jpBcEmail') ? $('jpBcEmail').value : '').split(/[,;\s]+/).map(s => s.trim()).filter(Boolean),
+      website: ($('jpBcWebsite') ? $('jpBcWebsite').value : '').trim(),
+      lineId: ($('jpBcLineId') ? $('jpBcLineId').value : '').trim(),
+      address: ($('jpBcAddress') ? $('jpBcAddress').value : '').trim(),
+      tags: bc.formTags.slice(),
+      notes: ($('jpBcNotes') ? $('jpBcNotes').value : '').trim(),
+      frontImageBase64: bc.frontBase64,
+      backImageBase64: bc.backBase64,
+      imgFrontRef: bc.frontExistingUrl,
+      imgBackRef: bc.backExistingUrl,
+      hasBackImage: Boolean(bc.backBase64 || bc.backExistingUrl)
+    };
+
+    const btn = $('btnJpBcSubmit');
+    state.submitting = true;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '保存中...';
+    }
+    try {
+      const res = await postApiRequest(payload);
+      if (res && res.status === 'duplicate_found' && res.existingCard) {
+        bc.pendingDupPayload = payload;
+        bc.pendingDupCard = res.existingCard;
+        openJpBcDupDialog_(res.existingCard);
+        return;
+      }
+      if (res && res.success) {
+        const isEdit = Boolean(bc.editingCardId);
+        const dlg = $('jpBcFormDialog');
+        if (dlg && dlg.open) dlg.close('saved');
+        if (res.card) {
+          delete bc.detailTranslatedCache[res.card.cardId];
+          const idx = bc.cards.findIndex(c => c.cardId === res.card.cardId);
+          if (idx >= 0) bc.cards[idx] = res.card;
+          else bc.cards.unshift(res.card);
+          rebuildBcTopTags_();
+          renderJpBcTagBar_();
+          renderJpBcList_();
+        }
+        showToast(isEdit ? '名刺を更新しました' : '名刺を保存しました', 'success');
+        loadJpBusinessCards(true);
+      } else {
+        showToast((res && res.error) || '名刺の保存に失敗しました', 'error');
+      }
+    } catch (err) {
+      showToast('通信エラー: ' + err.message, 'error');
+    } finally {
+      state.submitting = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = bc.editingCardId ? '💾 変更を保存する' : '💾 名刺を保存する';
+      }
+    }
+  }
+
+  function openJpBcDupDialog_(existingCard) {
+    if ($('jpBcDupDialogMsg')) {
+      $('jpBcDupDialogMsg').textContent = '同じ担当者または電話番号の名刺（' + existingCard.cardId + '）がすでに登録されています。タグ・メモを統合しますか？';
+    }
+    if ($('jpBcDupExistName')) $('jpBcDupExistName').textContent = existingCard.contactName || '氏名未登録';
+    if ($('jpBcDupExistId')) $('jpBcDupExistId').textContent = existingCard.cardId || '-';
+    if ($('jpBcDupExistCompany')) $('jpBcDupExistCompany').textContent = existingCard.companyName || '-';
+    if ($('jpBcDupExistTags')) {
+      const exTags = Array.isArray(existingCard.tags) ? existingCard.tags : [];
+      $('jpBcDupExistTags').innerHTML = exTags.length
+        ? exTags.map(t => '<span class="px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold">#' + escapeHtml_(String(t).replace(/^#/, '')) + '</span>').join('')
+        : '<span class="text-[10px] text-slate-400">タグなし</span>';
+    }
+    const dlg = $('jpBcDupDialog');
+    if (dlg && typeof dlg.showModal === 'function') dlg.showModal();
+  }
+
+  async function handleMergeJpBcDup_() {
+    const bc = state.bc;
+    if (!bc.pendingDupCard || !bc.pendingDupPayload || state.submitting) return;
+    const btn = $('btnJpBcDupMerge');
+    state.submitting = true;
+    if (btn) { btn.disabled = true; btn.textContent = '統合中...'; }
+    try {
+      const res = await postApiRequest({
+        action: 'mergeJpBusinessCardTags',
+        cardId: bc.pendingDupCard.cardId,
+        tags: bc.pendingDupPayload.tags || [],
+        notes: bc.pendingDupPayload.notes || ''
+      });
+      if (res && res.success) {
+        if ($('jpBcDupDialog') && $('jpBcDupDialog').open) $('jpBcDupDialog').close();
+        if ($('jpBcFormDialog') && $('jpBcFormDialog').open) $('jpBcFormDialog').close();
+        showToast('既存の名刺にタグ・メモを統合しました', 'success');
+        await loadJpBusinessCards(true);
+      } else {
+        showToast((res && res.error) || '統合に失敗しました', 'error');
+      }
+    } catch (err) {
+      showToast('通信エラー: ' + err.message, 'error');
+    } finally {
+      state.submitting = false;
+      if (btn) { btn.disabled = false; btn.textContent = '🏷️ 既存カードにタグ・メモを統合（推奨）'; }
+    }
+  }
+
+  async function handleDeleteJpBc_() {
+    const card = state.bc.detailCard;
+    if (!card || state.submitting) return;
+    if (!window.confirm('「' + (card.contactName || card.companyName) + '」の名刺を削除しますか？')) return;
+    const btn = $('btnJpBcDetailDelete');
+    state.submitting = true;
+    if (btn) { btn.disabled = true; btn.textContent = '削除中...'; }
+    try {
+      const res = await postApiRequest({ action: 'deleteJpBusinessCard', cardId: card.cardId });
+      if (res && res.success) {
+        if ($('jpBcDetailDialog') && $('jpBcDetailDialog').open) $('jpBcDetailDialog').close();
+        state.bc.cards = state.bc.cards.filter(c => c.cardId !== card.cardId);
+        rebuildBcTopTags_();
+        renderJpBcTagBar_();
+        renderJpBcList_();
+        showToast('名刺を削除しました', 'success');
+      } else {
+        showToast((res && res.error) || '削除に失敗しました', 'error');
+      }
+    } catch (err) {
+      showToast('通信エラー: ' + err.message, 'error');
+    } finally {
+      state.submitting = false;
+      if (btn) { btn.disabled = false; btn.textContent = '🗑️ 削除'; }
+    }
+  }
+
+  function bindBusinessCardsEvents_() {
+    if ($('btnJpBcOpenAdd')) $('btnJpBcOpenAdd').addEventListener('click', () => openJpBcFormDialog_(null));
+
+    const searchInp = $('jpBcSearchInput');
+    if (searchInp) {
+      searchInp.addEventListener('input', () => {
+        state.bc.query = searchInp.value.trim();
+        if ($('btnJpBcClearSearch')) $('btnJpBcClearSearch').classList.toggle('hidden', !state.bc.query);
+        renderJpBcList_();
+      });
+      searchInp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && (e.isComposing || e.keyCode === 229)) e.preventDefault();
+      });
+    }
+    if ($('btnJpBcClearSearch')) {
+      $('btnJpBcClearSearch').addEventListener('click', () => {
+        if (searchInp) searchInp.value = '';
+        state.bc.query = '';
+        $('btnJpBcClearSearch').classList.add('hidden');
+        renderJpBcList_();
+      });
+    }
+
+    if ($('jpBcTagFilterBar')) {
+      $('jpBcTagFilterBar').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-bc-tag]');
+        if (!btn) return;
+        state.bc.activeTag = btn.getAttribute('data-bc-tag') || '';
+        renderJpBcTagBar_();
+        renderJpBcList_();
+      });
+    }
+
+    if ($('jpBcListContainer')) {
+      $('jpBcListContainer').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-bc-action]');
+        if (!btn) return;
+        const act = btn.getAttribute('data-bc-action');
+        const id = btn.getAttribute('data-bc-id') || '';
+        if (act === 'detail') openJpBcDetailDialog_(id);
+        else if (act === 'edit') {
+          const found = state.bc.cards.find(c => c.cardId === id);
+          if (found) openJpBcFormDialog_(found);
+        } else if (act === 'filter-tag') {
+          state.bc.activeTag = btn.getAttribute('data-tag') || '';
+          renderJpBcTagBar_();
+          renderJpBcList_();
+        }
+      });
+    }
+
+    // Detail Dialog controls
+    if ($('btnJpBcDetailClose')) $('btnJpBcDetailClose').addEventListener('click', () => { if ($('jpBcDetailDialog').open) $('jpBcDetailDialog').close(); });
+    if ($('btnJpBcTranslateToggle')) $('btnJpBcTranslateToggle').addEventListener('click', toggleJpBcDetailTranslate_);
+    if ($('btnJpBcDetailEdit')) {
+      $('btnJpBcDetailEdit').addEventListener('click', () => {
+        const card = state.bc.detailCard;
+        if ($('jpBcDetailDialog') && $('jpBcDetailDialog').open) $('jpBcDetailDialog').close();
+        if (card) openJpBcFormDialog_(card);
+      });
+    }
+    if ($('btnJpBcDetailDelete')) $('btnJpBcDetailDelete').addEventListener('click', handleDeleteJpBc_);
+    if ($('jpBcDetailBody')) {
+      $('jpBcDetailBody').addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-bc-detail-act]');
+        if (!btn) return;
+        const act = btn.getAttribute('data-bc-detail-act');
+        if (act === 'side-front') { state.bc.detailSide = 'front'; renderJpBcDetailBody_(); }
+        else if (act === 'side-back') { state.bc.detailSide = 'back'; renderJpBcDetailBody_(); }
+        else if (act === 'zoom-img') {
+          const url = sanitizeHttpUrl_(btn.getAttribute('data-url'));
+          if (url && $('jpAttachImg') && $('jpAttachExternalLink') && $('jpAttachDialog')) {
+            $('jpAttachImg').src = url;
+            $('jpAttachExternalLink').href = url;
+            $('jpAttachDialog').showModal();
+          }
+        } else if (act === 'copy-line') {
+          const lid = btn.getAttribute('data-line') || '';
+          try {
+            await navigator.clipboard.writeText(lid);
+            showToast('LINE ID をコピーしました：' + lid, 'success');
+          } catch (err) {
+            showToast('LINE ID：' + lid, 'info');
+          }
+        }
+      });
+    }
+
+    // Form Dialog controls
+    if ($('btnJpBcFormClose')) $('btnJpBcFormClose').addEventListener('click', () => { if ($('jpBcFormDialog').open) $('jpBcFormDialog').close(); });
+    const bindFileInput = (inputId, side) => {
+      const inp = $(inputId);
+      if (!inp) return;
+      inp.addEventListener('change', async () => {
+        const file = inp.files && inp.files[0];
+        if (!file) return;
+        state.bc.pendingCompressCount++;
+        try {
+          const dataUrl = await compressCardImageFile_(file);
+          if (side === 'front') state.bc.frontBase64 = dataUrl;
+          else state.bc.backBase64 = dataUrl;
+          updateBcPhotoPreview_(side);
+        } catch (err) {
+          showToast(err.message || '画像処理に失敗しました', 'error');
+        } finally {
+          state.bc.pendingCompressCount = Math.max(0, state.bc.pendingCompressCount - 1);
+        }
+      });
+    };
+    bindFileInput('jpBcFrontFile', 'front');
+    bindFileInput('jpBcBackFile', 'back');
+
+    if ($('btnJpBcClearFront')) {
+      $('btnJpBcClearFront').addEventListener('click', () => {
+        state.bc.frontBase64 = '';
+        state.bc.frontExistingUrl = '';
+        if ($('jpBcFrontFile')) $('jpBcFrontFile').value = '';
+        updateBcPhotoPreview_('front');
+      });
+    }
+    if ($('btnJpBcClearBack')) {
+      $('btnJpBcClearBack').addEventListener('click', () => {
+        state.bc.backBase64 = '';
+        state.bc.backExistingUrl = '';
+        if ($('jpBcBackFile')) $('jpBcBackFile').value = '';
+        updateBcPhotoPreview_('back');
+      });
+    }
+    if ($('btnJpBcAiScan')) $('btnJpBcAiScan').addEventListener('click', triggerJpBcAiScan_);
+    if ($('btnJpBcChooseUpdate')) {
+      $('btnJpBcChooseUpdate').addEventListener('click', () => {
+        if (!state.bc.detectedDup) return;
+        state.bc.editingCardId = state.bc.detectedDup.cardId;
+        if ($('jpBcFormDialogTitle')) $('jpBcFormDialogTitle').textContent = '✏️ 既存名刺を更新 (' + state.bc.editingCardId + ')';
+        if ($('btnJpBcSubmit')) $('btnJpBcSubmit').textContent = '💾 既存名刺を上書き保存';
+        if ($('jpBcDupCompareBanner')) $('jpBcDupCompareBanner').classList.add('hidden');
+        showToast('既存名刺 (' + state.bc.editingCardId + ') の更新モードに切り替えました', 'info');
+      });
+    }
+    if ($('btnJpBcKeepAsNew')) {
+      $('btnJpBcKeepAsNew').addEventListener('click', () => {
+        state.bc.detectedDup = null;
+        if ($('jpBcDupCompareBanner')) $('jpBcDupCompareBanner').classList.add('hidden');
+      });
+    }
+
+    if ($('btnJpBcAddTag')) $('btnJpBcAddTag').addEventListener('click', addTagFromInput_);
+    if ($('jpBcTagInput')) {
+      $('jpBcTagInput').addEventListener('keydown', (e) => {
+        if (e.isComposing || e.keyCode === 229) return;
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          addTagFromInput_();
+        }
+      });
+    }
+    if ($('jpBcFormTagsList')) {
+      $('jpBcFormTagsList').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-bc-rm-tag]');
+        if (!btn) return;
+        const idx = parseInt(btn.getAttribute('data-bc-rm-tag'), 10);
+        if (!isNaN(idx)) {
+          state.bc.formTags.splice(idx, 1);
+          renderJpBcFormTags_();
+        }
+      });
+    }
+    if ($('jpBcForm')) {
+      $('jpBcForm').addEventListener('submit', (e) => handleSubmitJpBc_(e, false));
+      $('jpBcForm').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && (e.isComposing || e.keyCode === 229)) e.preventDefault();
+      });
+    }
+
+    // Duplicate Dialog controls
+    if ($('btnJpBcDupClose')) $('btnJpBcDupClose').addEventListener('click', () => { if ($('jpBcDupDialog').open) $('jpBcDupDialog').close(); });
+    if ($('btnJpBcDupCancel')) $('btnJpBcDupCancel').addEventListener('click', () => { if ($('jpBcDupDialog').open) $('jpBcDupDialog').close(); });
+    if ($('btnJpBcDupMerge')) $('btnJpBcDupMerge').addEventListener('click', handleMergeJpBcDup_);
+    if ($('btnJpBcDupForce')) {
+      $('btnJpBcDupForce').addEventListener('click', () => {
+        if ($('jpBcDupDialog') && $('jpBcDupDialog').open) $('jpBcDupDialog').close();
+        handleSubmitJpBc_(null, true);
+      });
+    }
+  }
+
+  // ==========================================================================
   // 9. DOM EVENT BINDINGS & LIFECYCLE
   // ==========================================================================
   function bindAllEvents_() {
@@ -1973,6 +2867,7 @@
     bindTablistKeyboard_(MAIN_TABS, activateMainTab);
     bindTablistKeyboard_(SUB_TABS, activateSubTab);
     bindApprovalPanelEvents_();
+    bindBusinessCardsEvents_();
     populateRoomTimeSelects_();
 
     if ($('btnJpRetryInit')) $('btnJpRetryInit').addEventListener('click', () => window.location.reload());
@@ -1982,6 +2877,7 @@
       $('btnJpHeaderRefresh').addEventListener('click', () => {
         if (state.activeTab === 'approvals') loadJpApprovals(false);
         else if (state.activeTab === 'rooms') loadJpRoomData();
+        else if (state.activeTab === 'cards') loadJpBusinessCards(false);
         else if (state.activeTab === 'settings') loadJpTelegramStatus();
         else showToast('最新状態です', 'info');
       });
