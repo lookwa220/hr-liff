@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>ミナミダ工場ポータル（日本語版）</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <style>
+    :root {
+      color-scheme: light;
+    }
+    html, body {
+      font-family: 'Noto Sans JP', -apple-system, BlinkMacSystemFont, 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Form Controls: prevent iOS Safari zoom & ensure accessible 48px touch targets */
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea {
+      font: inherit;
+      font-size: max(1rem, 1em);
+      min-height: 48px;
+    }
+    textarea {
+      min-height: 88px;
+    }
+    input:user-invalid,
+    select:user-invalid,
+    textarea:user-invalid {
+      border-color: #dc2626 !important;
+      box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.14);
+    }
+
+    .jp-tap {
+      min-height: 48px;
+    }
+    .jp-main-pad {
+      padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 5.75rem);
+    }
+    .jp-bottom-nav {
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    /* Native Modal Dialog: prevent scroll chaining to page underneath */
+    dialog.jp-dialog {
+      margin: auto;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      width: calc(100vw - 24px);
+      max-width: 560px;
+      max-height: min(88dvh, 780px);
+      overflow: auto;
+      border-radius: 1.5rem;
+    }
+    dialog.jp-dialog:modal {
+      overscroll-behavior: contain;
+    }
+    dialog.jp-dialog::backdrop {
+      overflow: hidden;
+      overscroll-behavior: contain;
+      background: rgba(15, 23, 42, 0.58);
+      backdrop-filter: blur(3px);
+    }
+
+    /* Tabs: style strictly from aria-selected with non-color shape indicator */
+    [role="tab"] {
+      position: relative;
+      color: #64748b;
+      font-weight: 500;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    .jp-bottom-tab[aria-selected="true"] {
+      color: #1e3a8a;
+      font-weight: 700;
+    }
+    .jp-bottom-tab[aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 16%;
+      right: 16%;
+      height: 3px;
+      border-radius: 0 0 999px 999px;
+      background-color: #1d4ed8;
+    }
+    .jp-sub-tab[aria-selected="true"] {
+      color: #0f172a;
+      font-weight: 700;
+      background-color: #ffffff;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+    }
+    .jp-sub-tab[aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      bottom: 2px;
+      left: 22%;
+      right: 22%;
+      height: 2.5px;
+      border-radius: 999px;
+      background-color: #1d4ed8;
+    }
+
+    /* Subtle 原文 toggle pill */
+    .jp-orig-btn {
+      font-size: 11px;
+      line-height: 1;
+      padding: 5px 8px;
+      border-radius: 999px;
+      border: 1px solid #cbd5e1;
+      background-color: #f8fafc;
+      color: #64748b;
+      font-weight: 600;
+      transition: all 0.15s ease;
+    }
+    .jp-orig-btn[aria-pressed="true"] {
+      border-color: #1d4ed8;
+      background-color: #eff6ff;
+      color: #1d4ed8;
+    }
+
+    /* Room Radio Cards */
+    .jp-room-radio:checked + .jp-room-card {
+      border-color: #1d4ed8;
+      background-color: #eff6ff;
+      box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.18);
+    }
+
+    /* Checkbox hospitality cards */
+    .jp-hr-chk:checked + .jp-hr-card {
+      border-color: #0f766e;
+      background-color: #f0fdfa;
+      color: #115e59;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+
+  <!-- Accessible Live Toast -->
+  <div id="jpToast" role="status" aria-live="polite" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-3 rounded-2xl shadow-xl text-sm font-semibold max-w-[92vw] text-center transition-all"></div>
+
+  <!-- 1. Loading Screen -->
+  <div id="jpLoadingScreen" class="min-h-screen flex flex-col items-center justify-center p-6 text-center bg-gradient-to-b from-slate-900 to-slate-800 text-white">
+    <div class="w-16 h-16 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center text-3xl mb-4 shadow-lg">
+      🏭
+    </div>
+    <h1 id="jpLoadingTitle" class="text-lg font-bold tracking-tight">ミナミダ工場ポータルを起動中...</h1>
+    <p id="jpLoadingDetail" class="text-xs text-slate-300 mt-2 max-w-xs leading-relaxed">LINE アカウントおよび社内データベースを確認しています</p>
+    <div class="mt-6 w-8 h-8 border-4 border-sky-400/30 border-t-sky-400 rounded-full animate-spin" aria-hidden="true"></div>
+  </div>
+
+  <!-- 2. Auth Error / Expired Session Screen -->
+  <div id="jpAuthErrorScreen" class="hidden min-h-screen flex items-center justify-center p-5 bg-slate-100">
+    <div class="bg-white rounded-3xl shadow-lg border border-slate-200 max-w-md w-full p-6 text-center space-y-4">
+      <div class="w-14 h-14 mx-auto rounded-full bg-amber-100 text-amber-700 flex items-center justify-center text-2xl font-bold">!</div>
+      <h1 id="jpAuthErrorTitle" class="text-lg font-bold text-slate-900">認証が必要です</h1>
+      <p id="jpAuthErrorMessage" class="text-sm text-slate-600 leading-relaxed">セッションの有効期限が切れました。LINE アプリ内のメニューから再度開いてください。</p>
+      <button type="button" id="btnJpRetryInit" class="jp-tap w-full rounded-2xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-sm shadow-sm active:scale-[0.99] transition">
+        再読み込み
+      </button>
+    </div>
+  </div>
+
+  <!-- 3. First-Time LINE Onboarding Screen (Pure Japanese) -->
+  <div id="jpRegisterScreen" class="hidden min-h-screen flex items-center justify-center p-4 bg-slate-100">
+    <div class="bg-white rounded-3xl shadow-lg border border-slate-200 max-w-md w-full p-6 space-y-5">
+      <div class="text-center space-y-2">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-blue-50 border border-blue-200 flex items-center justify-center text-2xl">🇯🇵</div>
+        <h1 class="text-lg font-bold text-slate-900">初回アカウント連携</h1>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          従業員コードと生年月日（8桁）を入力し、LINE アカウントと連携してください。
+        </p>
+      </div>
+
+      <form id="jpRegisterForm" class="space-y-4" novalidate>
+        <div>
+          <label for="jpRegEmpCode" class="block text-xs font-bold text-slate-700 mb-1.5">従業員コード（例：M002）</label>
+          <input id="jpRegEmpCode" name="empCode" type="text" required autocomplete="username" placeholder="M002"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 uppercase focus:outline-none focus:ring-2 focus:ring-blue-600">
+        </div>
+        <div>
+          <label for="jpRegBirthdate" class="block text-xs font-bold text-slate-700 mb-1.5">生年月日（8桁・日/月/仏暦または登録値）</label>
+          <input id="jpRegBirthdate" name="birthdate" type="text" inputmode="numeric" maxlength="8" required placeholder="01012525"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600">
+        </div>
+        <button type="submit" id="btnJpRegisterSubmit" class="jp-tap w-full rounded-2xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-sm shadow-md active:scale-[0.99] transition">
+          連携を完了して開始する
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 4. Main App Shell -->
+  <div id="jpMainApp" class="hidden min-h-screen flex flex-col">
+
+    <!-- Compact Executive Header -->
+    <header class="sticky top-0 z-30 bg-slate-900 text-white shadow-md">
+      <div class="max-w-xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="text-base" aria-hidden="true">🏭</span>
+            <h1 class="text-sm font-bold tracking-tight truncate">ミナミダ工場ポータル</h1>
+            <span id="jpExternalBadge" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/25 text-sky-200 border border-sky-400/40 shrink-0">外部ブラウザ</span>
+          </div>
+          <p id="jpHeaderUser" class="text-[11px] text-slate-300 truncate mt-0.5">—</p>
+        </div>
+        <button type="button" id="btnJpHeaderRefresh" class="min-h-[40px] px-3 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold text-white border border-white/15 shrink-0 active:scale-95 transition">
+          🔄 更新
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Tab Panels Container -->
+    <main class="flex-1 w-full max-w-xl mx-auto px-3.5 pt-3.5 jp-main-pad">
+
+      <!-- =========================================================
+           TAB 1: 承認 (Approvals: Leave / Ringi / Executive Vehicle)
+           ========================================================= -->
+      <section id="panelApprovals" role="tabpanel" aria-labelledby="tabBtnApprovals" class="space-y-3.5">
+        <!-- Sub-category Tablist -->
+        <div role="tablist" aria-label="承認カテゴリ" class="grid grid-cols-3 gap-1.5 p-1 bg-slate-200/80 rounded-2xl">
+          <button type="button" role="tab" id="subTabLeaves" aria-controls="subPanelLeaves" aria-selected="true"
+            class="jp-sub-tab jp-tap rounded-xl text-xs flex items-center justify-center gap-1.5 px-2">
+            <span>🌴 休暇</span>
+            <span id="badgeSubLeaves" class="px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-300 text-slate-800">0</span>
+          </button>
+          <button type="button" role="tab" id="subTabRingis" aria-controls="subPanelRingis" aria-selected="false"
+            class="jp-sub-tab jp-tap rounded-xl text-xs flex items-center justify-center gap-1.5 px-2">
+            <span>📑 稟議書</span>
+            <span id="badgeSubRingis" class="px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-300 text-slate-800">0</span>
+          </button>
+          <button type="button" role="tab" id="subTabVehicles" aria-controls="subPanelVehicles" aria-selected="false"
+            class="jp-sub-tab jp-tap rounded-xl text-xs flex items-center justify-center gap-1.5 px-2">
+            <span>🚗 役員車両</span>
+            <span id="badgeSubVehicles" class="px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-300 text-slate-800">0</span>
+          </button>
+        </div>
+
+        <!-- Loading indicator -->
+        <div id="jpApprovalsLoading" class="hidden bg-white rounded-2xl border border-slate-200 p-6 text-center space-y-2">
+          <div class="w-7 h-7 mx-auto border-4 border-blue-200 border-t-blue-700 rounded-full animate-spin" aria-hidden="true"></div>
+          <p class="text-xs font-semibold text-slate-600">未承認データおよび日本語訳を読み込み中...</p>
+        </div>
+
+        <!-- Sub-panel: Leaves -->
+        <div id="subPanelLeaves" role="tabpanel" aria-labelledby="subTabLeaves" class="space-y-3"></div>
+
+        <!-- Sub-panel: Ringi -->
+        <div id="subPanelRingis" role="tabpanel" aria-labelledby="subTabRingis" hidden class="space-y-3"></div>
+
+        <!-- Sub-panel: Vehicles -->
+        <div id="subPanelVehicles" role="tabpanel" aria-labelledby="subTabVehicles" hidden class="space-y-3"></div>
+      </section>
+
+      <!-- =========================================================
+           TAB 2: 通訳 (Live Interpreter: 1-on-1 & Meeting Listen)
+           ========================================================= -->
+      <section id="panelTranslate" role="tabpanel" aria-labelledby="tabBtnTranslate" hidden class="space-y-3.5">
+
+        <!-- External Browser Banner (for LINE WebView stability) -->
+        <div id="jpExternalBrowserCard" class="bg-blue-50 border border-blue-200 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <p class="text-xs font-bold text-blue-950">長時間の会議・音声安定化</p>
+            <p class="text-[11px] text-blue-800 leading-snug mt-0.5">Safari / Chrome で開くとマイクが安定します（ログイン不要・4時間有効）</p>
+          </div>
+          <button type="button" id="btnJpOpenExternal" class="jp-tap px-3.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold shrink-0 shadow-sm active:scale-95 transition">
+            🌐 外部で開く
+          </button>
+        </div>
+
+        <!-- Mode Switcher (2 Practical Modes) -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 space-y-3 shadow-sm">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-bold text-slate-700">通訳モードを選択</h2>
+            <span id="jpGlossaryBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">工場専門用語 準備中</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2" role="group" aria-label="通訳モード">
+            <button type="button" id="btnJpModeOneOnOne" aria-pressed="true"
+              class="jp-tap p-3 rounded-2xl border-2 border-blue-700 bg-blue-50 text-left transition">
+              <div class="text-sm font-bold text-blue-950">🔄 1対1 対話</div>
+              <div class="text-[11px] text-blue-800 mt-0.5">タイ語 ↔ 日本語</div>
+              <div class="text-[10px] text-blue-600 mt-1 font-medium">双方の会話を自動通訳</div>
+            </button>
+            <button type="button" id="btnJpModeMeeting" aria-pressed="false"
+              class="jp-tap p-3 rounded-2xl border-2 border-slate-200 bg-white text-left transition">
+              <div class="text-sm font-bold text-slate-800">🎧 会議聴講</div>
+              <div class="text-[11px] text-slate-600 mt-0.5">タイ語 → 日本語</div>
+              <div class="text-[10px] text-slate-500 mt-1 font-medium">静かに日本語字幕を表示</div>
+            </button>
+          </div>
+
+          <!-- Output Style Toggle -->
+          <div class="grid grid-cols-2 gap-2 pt-1" role="group" aria-label="出力方式">
+            <button type="button" id="btnJpOutVoice" aria-pressed="true"
+              class="min-h-[44px] rounded-xl text-xs font-bold bg-indigo-600 text-white shadow-sm transition">
+              🔊 音声 ＋ 字幕
+            </button>
+            <button type="button" id="btnJpOutSubOnly" aria-pressed="false"
+              class="min-h-[44px] rounded-xl text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200 transition">
+              💬 字幕のみ（消音）
+            </button>
+          </div>
+
+          <!-- Start / Stop Live Mic Control -->
+          <div class="pt-1 space-y-2.5">
+            <button type="button" id="btnJpLiveToggle"
+              class="w-full min-h-[56px] px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-base shadow-md flex items-center justify-center gap-2.5 active:scale-[0.99] transition">
+              <span id="jpLiveToggleIcon" aria-hidden="true">🎙️</span>
+              <span id="jpLiveToggleLabel">ライブ通訳を開始</span>
+              <span id="jpLiveTimer" class="hidden font-mono text-sm px-2 py-0.5 rounded-lg bg-black/20">00:00</span>
+            </button>
+
+            <!-- Live Status & VU Meter -->
+            <div class="bg-slate-50 rounded-xl border border-slate-200 px-3 py-2.5 space-y-1.5">
+              <div class="flex items-center justify-between gap-2 text-[11px]">
+                <span id="jpLiveStatus" class="font-semibold text-slate-700 truncate">待機中・開始ボタンを押してください</span>
+                <span id="jpLiveVuPct" class="font-mono text-slate-500 shrink-0">0%</span>
+              </div>
+              <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                <div id="jpLiveVuFill" class="h-full bg-emerald-500 rounded-full transition-all duration-75" style="width: 0%;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cinema Subtitle Box (High-Contrast) -->
+        <div id="jpCinemaBox" class="bg-slate-900 text-white rounded-3xl p-4 shadow-lg border border-slate-700 min-h-[156px] flex flex-col justify-between space-y-2">
+          <div class="flex items-center justify-between text-[11px] text-slate-400">
+            <span id="jpCinemaModeTag" class="font-semibold">🔄 1対1 対話（タイ語 ↔ 日本語）</span>
+            <span id="jpCinemaEngineTag" class="font-mono text-[10px] text-sky-300">gemini-3.8-live</span>
+          </div>
+          <div class="space-y-2 py-1">
+            <p id="jpCinemaSrc" class="text-xs text-slate-300 leading-relaxed min-h-[1.25rem]">マイクに向かってお話しください...</p>
+            <p id="jpCinemaOut" class="text-xl font-bold text-white leading-snug tracking-tight min-h-[2.25rem]">通訳結果がここに大きく表示されます</p>
+          </div>
+        </div>
+
+        <!-- Translation History Feed -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 space-y-2.5 shadow-sm">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold text-slate-700">通訳履歴</h3>
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="btnJpCopyFeed" class="min-h-[36px] px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-bold text-slate-700 transition">
+                📋 コピー
+              </button>
+              <button type="button" id="btnJpClearFeed" class="min-h-[36px] px-2.5 rounded-lg bg-slate-100 hover:bg-rose-100 hover:text-rose-700 text-[11px] font-bold text-slate-600 transition">
+                🗑️ クリア
+              </button>
+            </div>
+          </div>
+          <div id="jpTranslateFeed" class="space-y-2 max-h-72 overflow-y-auto">
+            <p class="text-xs text-slate-400 text-center py-4">まだ通訳履歴はありません</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           TAB 3: 会議室 (Customer Room Booking + HR Hospitality)
+           ========================================================= -->
+      <section id="panelRooms" role="tabpanel" aria-labelledby="tabBtnRooms" hidden class="space-y-4">
+
+        <form id="jpRoomForm" class="bg-white rounded-3xl border border-slate-200 p-4 shadow-sm space-y-4" novalidate>
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-bold text-slate-900">🏢 お客様用 会議室予約</h2>
+            <span class="text-[11px] font-semibold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-full">即時確定</span>
+          </div>
+
+          <!-- Room Cards Fieldset -->
+          <fieldset class="space-y-2">
+            <legend class="text-xs font-bold text-slate-700 mb-1">1. 会議室を選択 <span class="text-rose-600">*</span></legend>
+            <div id="jpRoomCardsList" class="grid grid-cols-1 gap-2">
+              <div class="p-4 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-300">
+                会議室一覧を読み込み中...
+              </div>
+            </div>
+          </fieldset>
+
+          <!-- Date & Time -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div>
+              <label for="jpRoomDate" class="block text-xs font-bold text-slate-700 mb-1">利用日 <span class="text-rose-600">*</span></label>
+              <input id="jpRoomDate" name="date" type="date" required
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600">
+            </div>
+            <div>
+              <label for="jpRoomStartTime" class="block text-xs font-bold text-slate-700 mb-1">開始時刻 <span class="text-rose-600">*</span></label>
+              <select id="jpRoomStartTime" name="startTime" required
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"></select>
+            </div>
+            <div>
+              <label for="jpRoomEndTime" class="block text-xs font-bold text-slate-700 mb-1">終了時刻 <span class="text-rose-600">*</span></label>
+              <select id="jpRoomEndTime" name="endTime" required
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"></select>
+            </div>
+          </div>
+
+          <!-- Live Conflict Warning -->
+          <div id="jpRoomConflictBanner" class="hidden rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-800 font-semibold leading-relaxed"></div>
+
+          <!-- Title & Attendees -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div class="sm:col-span-2">
+              <label for="jpRoomTitle" class="block text-xs font-bold text-slate-700 mb-1">件名・お客様名 <span class="text-rose-600">*</span></label>
+              <input id="jpRoomTitle" name="meetingTitle" type="text" required placeholder="例：〇〇様 品質監査・打合せ"
+                class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600">
+            </div>
+            <div>
+              <label for="jpRoomAttendees" class="block text-xs font-bold text-slate-700 mb-1">参加人数</label>
+              <input id="jpRoomAttendees" name="attendeeCount" type="number" min="1" max="100" value="4"
+                class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600">
+            </div>
+          </div>
+
+          <!-- Notes / Equipment -->
+          <div>
+            <label for="jpRoomNotes" class="block text-xs font-bold text-slate-700 mb-1">備品・備考（任意・日本語入力可）</label>
+            <input id="jpRoomNotes" name="notes" type="text" placeholder="例：プロジェクター・HDMIケーブル希望"
+              class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600">
+          </div>
+
+          <!-- HR Customer Hospitality Section -->
+          <div class="rounded-2xl border border-teal-200 bg-teal-50/60 p-3.5 space-y-3">
+            <label for="jpRequireHr" class="flex items-center gap-3 cursor-pointer min-h-[44px]">
+              <input id="jpRequireHr" type="checkbox" class="w-5 h-5 rounded accent-teal-700 shrink-0">
+              <div>
+                <span class="block text-sm font-bold text-teal-950">🤝 人事部（HR）お客様対応手配</span>
+                <span class="block text-[11px] text-teal-800">昼食・おしぼり・送迎・工場案内マイクをHRへ自動通知します</span>
+              </div>
+            </label>
+
+            <div id="jpHrHospitalityBox" hidden class="space-y-3 pt-2 border-t border-teal-200/70">
+              <fieldset class="space-y-2">
+                <legend class="text-xs font-bold text-teal-900 mb-1">手配内容を選択（複数選択可）</legend>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <!-- Canonical Thai values preserved for HR/DB compatibility -->
+                  <label class="cursor-pointer block">
+                    <input type="checkbox" name="jpHrService" value="อาหารกลางวันสำหรับลูกค้า" class="jp-hr-chk sr-only">
+                    <span class="jp-hr-card jp-tap flex items-center gap-2 px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800 transition">
+                      <span aria-hidden="true">🍱</span><span>お客様用昼食</span>
+                    </span>
+                  </label>
+                  <label class="cursor-pointer block">
+                    <input type="checkbox" name="jpHrService" value="ผ้าเย็นรับรองลูกค้า" class="jp-hr-chk sr-only">
+                    <span class="jp-hr-card jp-tap flex items-center gap-2 px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800 transition">
+                      <span aria-hidden="true">🧊</span><span>おしぼり</span>
+                    </span>
+                  </label>
+                  <label class="cursor-pointer block">
+                    <input type="checkbox" name="jpHrService" value="คนขับรถรับประทานอาหารข้างนอก" class="jp-hr-chk sr-only">
+                    <span class="jp-hr-card jp-tap flex items-center gap-2 px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800 transition">
+                      <span aria-hidden="true">🚐</span><span>外食送迎ドライバー</span>
+                    </span>
+                  </label>
+                  <label class="cursor-pointer block">
+                    <input type="checkbox" name="jpHrService" value="ชุดไมค์หูฟังพาลูกค้าลงไลน์" class="jp-hr-chk sr-only">
+                    <span class="jp-hr-card jp-tap flex items-center gap-2 px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800 transition">
+                      <span aria-hidden="true">🎧</span><span>工場見学用ガイドマイク</span>
+                    </span>
+                  </label>
+                </div>
+              </fieldset>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <label for="jpHrGuestCount" class="block text-xs font-bold text-teal-900 mb-1">お客様人数</label>
+                  <input id="jpHrGuestCount" type="number" min="1" max="100" value="2"
+                    class="w-full px-3 py-2 rounded-xl border border-teal-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600">
+                </div>
+                <div class="sm:col-span-2">
+                  <label for="jpHrNotes" class="block text-xs font-bold text-teal-900 mb-1">HRへの特記事項（自動でタイ語翻訳されます）</label>
+                  <textarea id="jpHrNotes" rows="2" placeholder="例：ハラル食2名、牛肉不可1名、温かいお茶希望"
+                    class="w-full px-3 py-2 rounded-xl border border-teal-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"></textarea>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button type="submit" id="btnJpSubmitRoom"
+            class="jp-tap w-full rounded-2xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-sm shadow-md active:scale-[0.99] transition">
+            ✅ この内容で会議室を予約する
+          </button>
+        </form>
+
+        <!-- Upcoming Room Schedule -->
+        <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-slate-900">📅 今後の会議室予約状況</h3>
+            <button type="button" id="btnJpReloadRooms" class="min-h-[36px] px-2.5 rounded-lg bg-slate-100 text-xs font-semibold text-slate-700">更新</button>
+          </div>
+          <div id="jpUpcomingRoomsList" class="space-y-2.5">
+            <p class="text-xs text-slate-400 text-center py-4">予約状況を読み込み中...</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           TAB 4: 設定 (Telegram Pairing + Language Toggle)
+           ========================================================= -->
+      <section id="panelSettings" role="tabpanel" aria-labelledby="tabBtnSettings" hidden class="space-y-4">
+
+        <!-- Profile Card -->
+        <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-sm flex items-center gap-3.5">
+          <div class="w-12 h-12 rounded-2xl bg-slate-900 text-white flex items-center justify-center text-xl font-bold shrink-0">🇯🇵</div>
+          <div class="min-w-0">
+            <h2 id="jpSetUserName" class="text-sm font-bold text-slate-900 truncate">—</h2>
+            <p id="jpSetUserMeta" class="text-xs text-slate-500 truncate mt-0.5">—</p>
+          </div>
+        </div>
+
+        <!-- Telegram 1-Tap Pairing Card -->
+        <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-sm space-y-3.5">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">✈️ Telegram 通知連携</h3>
+              <p class="text-[11px] text-slate-500 mt-0.5">休暇・稟議書・役員車両の承認依頼を日本語で即時受信</p>
+            </div>
+            <span id="jpTgStatusBadge" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 shrink-0">未連携</span>
+          </div>
+
+          <p id="jpTgChatMask" class="hidden text-xs font-mono text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2"></p>
+
+          <div class="space-y-2">
+            <button type="button" id="btnJpTgInit" class="jp-tap w-full rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs shadow-sm transition">
+              1. 🔗 連携リンクを作成
+            </button>
+
+            <div id="jpTgStep2Wrap" class="hidden space-y-2 p-3 rounded-2xl bg-sky-50 border border-sky-200">
+              <p class="text-xs text-sky-950 font-semibold">連携コード：<code id="jpTgTokenCode" class="font-mono font-bold px-1.5 py-0.5 bg-white rounded border border-sky-200">—</code></p>
+              <button type="button" id="btnJpTgOpenBot" class="jp-tap w-full rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs shadow-sm transition">
+                2. ✈️ Telegram を開いて Start を押す
+              </button>
+              <button type="button" id="btnJpTgConfirm" class="jp-tap w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition">
+                3. ✅ 連携完了を確認
+              </button>
+            </div>
+          </div>
+
+          <!-- Manual Chat ID & Unlink -->
+          <div class="pt-2 border-t border-slate-100 space-y-2">
+            <label for="jpTgManualChatId" class="block text-[11px] font-bold text-slate-600">または Chat ID を直接入力</label>
+            <div class="flex gap-2">
+              <input id="jpTgManualChatId" type="text" inputmode="numeric" placeholder="例：123456789"
+                class="flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900">
+              <button type="button" id="btnJpTgSaveManual" class="jp-tap px-4 rounded-xl bg-slate-800 text-white text-xs font-bold shrink-0">保存</button>
+            </div>
+            <button type="button" id="btnJpTgUnlink" class="hidden jp-tap w-full rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-bold mt-1">
+              連携を解除する
+            </button>
+          </div>
+        </div>
+
+        <!-- Preferred Language Card -->
+        <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-sm space-y-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">🌐 Telegram 通知言語</h3>
+            <p class="text-[11px] text-slate-500 mt-0.5">Telegram に届く承認カードの言語を切り替えます</p>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="btnJpLangJa" aria-pressed="true" class="jp-tap rounded-xl border-2 border-blue-700 bg-blue-50 text-blue-950 font-bold text-xs transition">
+              🇯🇵 日本語
+            </button>
+            <button type="button" id="btnJpLangTh" aria-pressed="false" class="jp-tap rounded-xl border-2 border-slate-200 bg-white text-slate-700 font-bold text-xs transition">
+              🇹🇭 ไทย（タイ語）
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Fixed 4-Tab Bottom Navigation -->
+    <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 shadow-lg jp-bottom-nav" aria-label="メインメニュー">
+      <div role="tablist" aria-label="メインメニュー" class="max-w-xl mx-auto grid grid-cols-4">
+        <button type="button" role="tab" id="tabBtnApprovals" aria-controls="panelApprovals" aria-selected="true"
+          class="jp-bottom-tab min-h-[60px] flex flex-col items-center justify-center gap-0.5 text-[11px]">
+          <span class="relative text-lg leading-none" aria-hidden="true">
+            ✅
+            <span id="badgeTabApprovals" class="hidden absolute -top-1.5 -right-3 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center">0</span>
+          </span>
+          <span>承認</span>
+        </button>
+        <button type="button" role="tab" id="tabBtnTranslate" aria-controls="panelTranslate" aria-selected="false"
+          class="jp-bottom-tab min-h-[60px] flex flex-col items-center justify-center gap-0.5 text-[11px]">
+          <span class="text-lg leading-none" aria-hidden="true">🎙️</span>
+          <span>通訳</span>
+        </button>
+        <button type="button" role="tab" id="tabBtnRooms" aria-controls="panelRooms" aria-selected="false"
+          class="jp-bottom-tab min-h-[60px] flex flex-col items-center justify-center gap-0.5 text-[11px]">
+          <span class="text-lg leading-none" aria-hidden="true">🏢</span>
+          <span>会議室</span>
+        </button>
+        <button type="button" role="tab" id="tabBtnSettings" aria-controls="panelSettings" aria-selected="false"
+          class="jp-bottom-tab min-h-[60px] flex flex-col items-center justify-center gap-0.5 text-[11px]">
+          <span class="text-lg leading-none" aria-hidden="true">⚙️</span>
+          <span>設定</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- =========================================================
+       NATIVE DIALOG 1: Ringi Detail & Decision Modal
+       ========================================================= -->
+  <dialog id="jpRingiDialog" class="jp-dialog" closedby="any" aria-labelledby="jpRingiDialogTitle">
+    <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-slate-900 text-white px-4 py-3.5 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <p id="jpRingiDialogSub" class="text-[11px] font-mono text-sky-300 truncate">RG-</p>
+          <h2 id="jpRingiDialogTitle" class="text-sm font-bold truncate">稟議書 詳細・決裁</h2>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" id="btnJpRingiOrigToggle" aria-pressed="false" class="jp-orig-btn">原文</button>
+          <button type="button" id="btnJpRingiDialogClose" aria-label="閉じる"
+            class="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-base flex items-center justify-center">✕</button>
+        </div>
+      </div>
+
+      <div id="jpRingiDialogBody" class="p-4 space-y-3.5 text-sm text-slate-800">
+        <p class="text-xs text-slate-400 text-center py-6">読み込み中...</p>
+      </div>
+
+      <div id="jpRingiDecisionArea" class="hidden border-t border-slate-200 bg-slate-50 p-4 space-y-3">
+        <div>
+          <label for="jpRingiComment" class="block text-xs font-bold text-slate-700 mb-1">決裁コメント（日本語可・タイ語へ自動翻訳されます）</label>
+          <textarea id="jpRingiComment" rows="2" placeholder="却下・保留の場合は理由をご記入ください"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"></textarea>
+        </div>
+        <div id="jpRingiActionBtns" class="grid grid-cols-1 gap-2"></div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- =========================================================
+       NATIVE DIALOG 2: Leave / Vehicle Reject Reason Modal
+       ========================================================= -->
+  <dialog id="jpRejectDialog" class="jp-dialog" closedby="any" aria-labelledby="jpRejectDialogTitle">
+    <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-rose-700 text-white px-4 py-3.5 flex items-center justify-between gap-2">
+        <h2 id="jpRejectDialogTitle" class="text-sm font-bold">却下理由の入力</h2>
+        <button type="button" id="btnJpRejectDialogClose" aria-label="閉じる"
+          class="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-base flex items-center justify-center">✕</button>
+      </div>
+      <div class="p-4 space-y-3.5">
+        <p id="jpRejectDocMeta" class="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2"></p>
+        <div class="space-y-1.5">
+          <p class="text-xs font-bold text-slate-700">定型理由から選択（タップで入力）</p>
+          <div id="jpRejectQuickBtns" class="flex flex-col gap-1.5"></div>
+        </div>
+        <div>
+          <label for="jpRejectComment" class="block text-xs font-bold text-slate-700 mb-1">却下理由（必須・タイ語へ自動翻訳されます）</label>
+          <textarea id="jpRejectComment" rows="3" placeholder="理由を入力してください"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-600"></textarea>
+        </div>
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button type="button" id="btnJpRejectCancel" class="jp-tap rounded-xl border border-slate-300 bg-white text-slate-700 font-bold text-xs">
+            キャンセル
+          </button>
+          <button type="button" id="btnJpRejectConfirm" class="jp-tap rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-sm">
+            ❌ 却下を確定する
+          </button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- =========================================================
+       NATIVE DIALOG 3: Attachment Preview Lightbox
+       ========================================================= -->
+  <dialog id="jpAttachDialog" class="jp-dialog" closedby="any" aria-labelledby="jpAttachDialogTitle">
+    <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between gap-2">
+        <h2 id="jpAttachDialogTitle" class="text-sm font-bold">📎 添付書類プレビュー</h2>
+        <button type="button" id="btnJpAttachDialogClose" aria-label="閉じる"
+          class="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-base flex items-center justify-center">✕</button>
+      </div>
+      <div class="p-4 space-y-3 text-center">
+        <img id="jpAttachImg" src="" alt="添付書類" class="w-full max-h-[60dvh] object-contain rounded-2xl bg-slate-100 border border-slate-200">
+        <a id="jpAttachExternalLink" href="#" target="_blank" rel="noopener noreferrer"
+          class="jp-tap inline-flex items-center justify-center w-full rounded-xl bg-blue-700 text-white font-bold text-xs">
+          🔗 元のファイルを開く
+        </a>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="js/jp-portal.js?v=3.10.16"></script>
+</body>
+</html>
