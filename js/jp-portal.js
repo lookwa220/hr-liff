@@ -1687,23 +1687,79 @@
 
     wrap.innerHTML = state.upcomingBookings.slice(0, 15).map(bk => {
       const range = formatDateTimeRange_(bk.startDateTime, bk.endDateTime);
-      return '<div class="p-3 rounded-2xl border ' + (bk.isMine ? 'border-blue-200 bg-blue-50/50' : 'border-slate-200 bg-slate-50/70') + ' space-y-1">' +
+      const hrSt = String(bk.hrStatus || '').trim().toUpperCase();
+      const hrBadge = bk.requireHRService
+        ? (hrSt === 'PREPARED'
+            ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">✅ HR準備完了</span>'
+            : '<span class="px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 font-bold text-[10px]">🤝 HR手配あり</span>')
+        : '';
+      const drvBadge = bk.driverAckBy
+        ? '<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold text-[10px]">🚐 運転手確認済</span>'
+        : '';
+      const cancelBtn = (bk.isMine && bk.canCancel !== false)
+        ? '<button type="button" data-cancel-room="' + escapeHtml_(bk.bookingNo) + '" class="min-h-[32px] px-2.5 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-bold text-[11px] shrink-0 active:scale-95 transition">キャンセル</button>'
+        : '';
+
+      return '<div class="p-3 rounded-2xl border ' + (bk.isMine ? 'border-blue-200 bg-blue-50/50' : 'border-slate-200 bg-slate-50/70') + ' space-y-1.5">' +
         '<div class="flex items-center justify-between gap-2">' +
           '<span class="text-xs font-bold text-slate-900 truncate">' + escapeHtml_(bk.roomNameJa) + '</span>' +
           '<span class="text-[11px] font-mono font-semibold text-blue-800 shrink-0">' + escapeHtml_(range) + '</span>' +
         '</div>' +
         '<p class="text-xs font-semibold text-slate-800">' + escapeHtml_(bk.titleJa) + '</p>' +
-        '<div class="flex items-center justify-between gap-2 text-[11px] text-slate-500">' +
+        '<div class="flex items-center justify-between gap-2 text-[11px] text-slate-500 flex-wrap">' +
           '<span>予約者：' + escapeHtml_(bk.employeeName || bk.employeeId) + '（' + escapeHtml_(bk.department || '-') + '）</span>' +
-          (bk.requireHRService ? '<span class="px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 font-bold text-[10px]">🤝 HR手配あり</span>' : '') +
+          '<div class="flex items-center gap-1.5 flex-wrap">' + hrBadge + drvBadge + cancelBtn + '</div>' +
         '</div>' +
       '</div>';
     }).join('');
+
+    wrap.querySelectorAll('[data-cancel-room]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const bNo = btn.getAttribute('data-cancel-room');
+        if (bNo) handleCancelJpRoomBooking_(bNo, btn);
+      });
+    });
+  }
+
+  async function handleCancelJpRoomBooking_(bookingNo, btn) {
+    if (!bookingNo || state.submitting) return;
+    if (!confirm('会議室予約（' + bookingNo + '）をキャンセルしますか？\n※HR・運転手への手配も自動で取り消されます。')) return;
+    state.submitting = true;
+    const origText = btn ? btn.textContent : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '処理中...';
+    }
+    try {
+      const res = await postApiRequest({
+        action: 'cancelJpRoomBooking',
+        bookingNo: bookingNo
+      });
+      if (res && res.success) {
+        showToast(res.message || '会議室予約をキャンセルしました', 'success');
+        await loadJpRoomData();
+      } else {
+        showToast((res && res.error) || 'キャンセルに失敗しました', 'error');
+        if (btn) { btn.disabled = false; btn.textContent = origText; }
+      }
+    } catch (err) {
+      showToast('通信エラー: ' + err.message, 'error');
+      if (btn) { btn.disabled = false; btn.textContent = origText; }
+    } finally {
+      state.submitting = false;
+    }
   }
 
   function getSelectedRoomId_() {
     const checked = document.querySelector('input[name="jpRoomId"]:checked');
     return checked ? checked.value : '';
+  }
+
+  function parseJpLocalDateMs_(raw) {
+    const s = String(raw || '').trim();
+    const m = s.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})(?::(\d{2}))?$/);
+    if (m) return new Date(m[1] + 'T' + m[2] + ':' + (m[3] || '00') + '+07:00').getTime();
+    return new Date(s).getTime();
   }
 
   function checkRoomConflictPreview_() {
@@ -1718,18 +1774,23 @@
       return false;
     }
 
-    const reqStart = new Date(dateVal + 'T' + sTime + ':00').getTime();
-    const reqEnd = new Date(dateVal + 'T' + eTime + ':00').getTime();
+    const reqStart = parseJpLocalDateMs_(dateVal + ' ' + sTime);
+    const reqEnd = parseJpLocalDateMs_(dateVal + ' ' + eTime);
     if (isNaN(reqStart) || isNaN(reqEnd) || reqEnd <= reqStart) {
       banner.textContent = '⚠️ 終了時刻は開始時刻より後に設定してください。';
+      banner.classList.remove('hidden');
+      return true;
+    }
+    if (reqStart < Date.now() - (15 * 60 * 1000)) {
+      banner.textContent = '⚠️ 過去の日時は予約できません。未来の日時を選択してください。';
       banner.classList.remove('hidden');
       return true;
     }
 
     const conflict = state.upcomingBookings.find(b => {
       if (String(b.roomId).toUpperCase() !== String(roomId).toUpperCase()) return false;
-      const bStart = new Date(b.startDateTime).getTime();
-      const bEnd = new Date(b.endDateTime).getTime();
+      const bStart = parseJpLocalDateMs_(b.startDateTime);
+      const bEnd = parseJpLocalDateMs_(b.endDateTime);
       return !isNaN(bStart) && !isNaN(bEnd) && (reqStart < bEnd && reqEnd > bStart);
     });
 

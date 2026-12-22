@@ -1,10 +1,29 @@
 // ============================================================================
 // MINAMIDA MOBILE LIFF — GENERAL SERVICES (Meeting Rooms, Vehicles, Business Cards AI)
+// Updated v3.10.18: Fix RequireApproval string bug, Unavailable Guard, Driver Option A,
+// Live Conflict Preview, POST Submit, Self-Cancel, HR/Driver Status Badges
 // ============================================================================
+    function isMobileServiceResourceAvailable_(statusStr) {
+      const raw = String(statusStr === undefined || statusStr === null ? 'พร้อมใช้งาน' : statusStr).trim();
+      if (!raw) return true;
+      if (/ซ่อม|ปรับปรุง|งด|ปิด/.test(raw)) return false;
+      const up = raw.toUpperCase();
+      return !['INACTIVE', 'MAINTENANCE', 'UNAVAILABLE', 'CLOSED', 'DISABLED'].includes(up);
+    }
+
+    function parseMobileThaiDateMs_(raw) {
+      if (!raw) return NaN;
+      const s = String(raw).trim();
+      const m = s.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})(?::(\d{2}))?$/);
+      if (m) return new Date(`${m[1]}T${m[2]}:${m[3] || '00'}+07:00`).getTime();
+      return new Date(s).getTime();
+    }
+
     // ==========================================
     // Meeting Room Module Logic (Supervisor Only)
     // ==========================================
     let cachedMeetingRooms = [];
+    let cachedRoomBookings = [];
     async function loadMobileMeetingRooms() {
       const container = document.getElementById('mobileRoomList');
       if (!container) return;
@@ -17,22 +36,29 @@
           container.innerHTML = '<div class="col-span-2 text-center text-xs text-slate-400 py-3">ไม่พบข้อมูลห้องประชุม</div>';
           return;
         }
-        container.innerHTML = rooms.map((r, idx) => {
-          const isSelected = idx === 0;
-          if (isSelected) {
-            document.getElementById('selectedRoomId').value = r.RoomId;
-          }
+        const firstAvail = rooms.find(r => isMobileServiceResourceAvailable_(r.Status));
+        const defaultId = firstAvail ? firstAvail.RoomId : '';
+        document.getElementById('selectedRoomId').value = defaultId;
+
+        container.innerHTML = rooms.map(r => {
+          const isAvail = isMobileServiceResourceAvailable_(r.Status);
+          const isSelected = isAvail && r.RoomId === defaultId;
+          const cardCls = !isAvail
+            ? 'p-3 rounded-2xl border border-rose-200 bg-slate-100/80 opacity-65 cursor-not-allowed text-left flex flex-col justify-between overflow-hidden'
+            : (isSelected
+                ? 'cursor-pointer p-3 rounded-2xl border border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-200 shadow-sm text-left transition flex flex-col justify-between overflow-hidden'
+                : 'cursor-pointer p-3 rounded-2xl border border-slate-200 bg-white hover:border-slate-300 text-left transition flex flex-col justify-between overflow-hidden');
           return `
-            <div id="roomCard_${r.RoomId}" onclick="selectMobileRoom('${r.RoomId}')" class="cursor-pointer p-3 rounded-2xl border ${isSelected ? 'border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-200 shadow-sm' : 'border-slate-200 bg-white hover:border-slate-300'} text-left transition flex flex-col justify-between overflow-hidden">
+            <div id="roomCard_${r.RoomId}" ${isAvail ? `onclick="selectMobileRoom('${r.RoomId}')"` : ''} class="${cardCls}">
               <div>
                 ${r.ImageUrl ? `
-                  <div class="w-full h-24 mb-2 rounded-xl overflow-hidden bg-slate-100 border border-slate-200/60">
+                  <div class="w-full h-24 mb-2 rounded-xl overflow-hidden bg-slate-100 border border-slate-200/60 ${isAvail ? '' : 'grayscale'}">
                     <img src="${r.ImageUrl}" alt="${r.RoomName || ''}" class="w-full h-full ${r.ImageFit === 'contain' ? 'object-contain bg-slate-900' : 'object-cover'} ${r.ImageFocus === 'top' ? 'object-top' : (r.ImageFocus === 'bottom' ? 'object-bottom' : 'object-center')}">
                   </div>
                 ` : ''}
                 <div class="flex items-center justify-between gap-1">
                   <span class="text-xs font-bold text-slate-800 truncate">${r.RoomName || r.RoomId}</span>
-                  <span class="text-[10px] text-indigo-700 bg-indigo-100 px-1.5 py-0.5 rounded-md font-bold shrink-0">${r.Capacity || '-'} ที่นั่ง</span>
+                  <span class="text-[10px] ${isAvail ? 'text-indigo-700 bg-indigo-100' : 'text-rose-700 bg-rose-100'} px-1.5 py-0.5 rounded-md font-bold shrink-0">${isAvail ? `${r.Capacity || '-'} ที่นั่ง` : (r.Status || 'งดใช้')}</span>
                 </div>
                 <p class="text-[10px] text-slate-500 mt-1 truncate">${r.Floor ? '📍 ' + r.Floor : ''} ${r.Facilities || r.Equipment ? '• ' + (r.Facilities || r.Equipment) : ''}</p>
               </div>
@@ -42,20 +68,72 @@
       } catch (err) {
         container.innerHTML = '<div class="col-span-2 text-center text-xs text-red-500 py-3">โหลดข้อมูลไม่สำเร็จ: ' + err.message + '</div>';
       }
-      loadMobileRoomBookings();
+      await loadMobileRoomBookings();
+      checkMobileRoomConflictLive();
     }
 
     function selectMobileRoom(roomId) {
+      const target = cachedMeetingRooms.find(r => r.RoomId === roomId);
+      if (target && !isMobileServiceResourceAvailable_(target.Status)) {
+        showToast(`ห้องประชุมนี้ไม่พร้อมให้บริการ (${target.Status})`, 'error');
+        return;
+      }
       document.getElementById('selectedRoomId').value = roomId;
       cachedMeetingRooms.forEach(r => {
         const card = document.getElementById(`roomCard_${r.RoomId}`);
         if (!card) return;
+        const isAvail = isMobileServiceResourceAvailable_(r.Status);
+        if (!isAvail) return;
         if (r.RoomId === roomId) {
-          card.className = 'cursor-pointer p-3 rounded-xl border border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-200 text-left transition';
+          card.className = 'cursor-pointer p-3 rounded-2xl border border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-200 shadow-sm text-left transition flex flex-col justify-between overflow-hidden';
         } else {
-          card.className = 'cursor-pointer p-3 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-left transition';
+          card.className = 'cursor-pointer p-3 rounded-2xl border border-slate-200 bg-white hover:border-slate-300 text-left transition flex flex-col justify-between overflow-hidden';
         }
       });
+      checkMobileRoomConflictLive();
+    }
+
+    function checkMobileRoomConflictLive() {
+      const alertEl = document.getElementById('mobileRoomConflictAlert');
+      if (!alertEl) return;
+      const roomId = document.getElementById('selectedRoomId') ? document.getElementById('selectedRoomId').value : '';
+      const date = document.getElementById('roomBookingDate') ? document.getElementById('roomBookingDate').value : '';
+      const startTime = document.getElementById('roomStartTime') ? document.getElementById('roomStartTime').value : '';
+      const endTime = document.getElementById('roomEndTime') ? document.getElementById('roomEndTime').value : '';
+      if (!roomId || !date || !startTime || !endTime) {
+        alertEl.classList.add('hidden');
+        return;
+      }
+      const sMs = parseMobileThaiDateMs_(`${date} ${startTime}`);
+      const eMs = parseMobileThaiDateMs_(`${date} ${endTime}`);
+      if (isNaN(sMs) || isNaN(eMs)) {
+        alertEl.classList.add('hidden');
+        return;
+      }
+      if (eMs <= sMs) {
+        alertEl.innerText = '⚠️ เวลาสิ้นสุดต้องอยู่หลังเวลาเริ่มต้น';
+        alertEl.classList.remove('hidden');
+        return;
+      }
+      if (sMs < Date.now() - (15 * 60 * 1000)) {
+        alertEl.innerText = '⚠️ ไม่สามารถจองห้องประชุมย้อนหลังได้ กรุณาเลือกเวลาในอนาคต';
+        alertEl.classList.remove('hidden');
+        return;
+      }
+      const conflict = (cachedRoomBookings || []).find(b => {
+        if (String(b.RoomId || '').toUpperCase() !== String(roomId).toUpperCase()) return false;
+        const st = String(b.Status || '').toUpperCase();
+        if (st === 'CANCELLED' || st === 'REJECTED') return false;
+        const bs = parseMobileThaiDateMs_(b.StartDateTime);
+        const be = parseMobileThaiDateMs_(b.EndDateTime);
+        return !isNaN(bs) && !isNaN(be) && (sMs < be && eMs > bs);
+      });
+      if (conflict) {
+        alertEl.innerText = `⚠️ เวลาชนกัน! ห้องนี้มีผู้จองแล้ว (${conflict.MeetingTitle || 'ประชุม'} โดย ${conflict.EmployeeName || conflict.EmployeeId} เวลา ${conflict.StartDateTime} - ${conflict.EndDateTime})`;
+        alertEl.classList.remove('hidden');
+      } else {
+        alertEl.classList.add('hidden');
+      }
     }
 
     function toggleMobileHRSection(show) {
@@ -86,11 +164,17 @@
         return;
       }
 
-      const startDateTime = `${date}T${startTime}:00`;
-      const endDateTime = `${date}T${endTime}:00`;
+      const startDateTime = `${date} ${startTime}`;
+      const endDateTime = `${date} ${endTime}`;
+      const sMs = parseMobileThaiDateMs_(startDateTime);
+      const eMs = parseMobileThaiDateMs_(endDateTime);
 
-      if (new Date(endDateTime).getTime() <= new Date(startDateTime).getTime()) {
+      if (eMs <= sMs) {
         showToast('เวลาสิ้นสุดต้องอยู่หลังเวลาเริ่มต้น', 'error');
+        return;
+      }
+      if (sMs < Date.now() - (15 * 60 * 1000)) {
+        showToast('ไม่สามารถจองห้องประชุมย้อนหลังได้', 'error');
         return;
       }
 
@@ -108,8 +192,9 @@
       btn.innerText = 'กำลังตรวจสอบและบันทึกการจอง...';
 
       try {
-        const res = await jsonpRequest({
+        const res = await postApiRequest({
           action: 'submitMobileRoomBooking',
+          lineUserId: state.lineUserId || '',
           employeeId: state.currentUser ? state.currentUser.employeeCode : '',
           employeeName: state.currentUser ? state.currentUser.fullName : '',
           department: state.currentUser ? state.currentUser.department : '',
@@ -126,15 +211,17 @@
         });
 
         if (res && (res.success || res.status === 'success')) {
-          showToast(reqHR ? 'จองห้องสำเร็จ และแจ้งประสานงาน HR เรียบร้อย!' : 'จองห้องประชุมสำเร็จเรียบร้อย!');
+          showToast(reqHR ? 'จองห้องสำเร็จ และแจ้งประสานงาน HR ผ่าน Telegram เรียบร้อย!' : 'จองห้องประชุมสำเร็จเรียบร้อย!');
           document.getElementById('roomMeetingTitle').value = '';
           document.getElementById('roomNotes').value = '';
           const chkHR = document.getElementById('mobileRequireHR');
           if (chkHR) chkHR.checked = false;
+          document.querySelectorAll('input[name="mobileHRService"]').forEach(c => { c.checked = false; });
           toggleMobileHRSection(false);
-          loadMobileRoomBookings();
+          await loadMobileRoomBookings();
+          checkMobileRoomConflictLive();
         } else {
-          showToast(res.error || res.message || 'การจองล้มเหลว หรือมีเวลาซ้อนทับ', 'error');
+          showToast((res && (res.error || res.message)) || 'การจองล้มเหลว หรือมีเวลาซ้อนทับ', 'error');
         }
       } catch (err) {
         showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
@@ -144,33 +231,75 @@
       }
     }
 
+    async function cancelMobileRoomBookingUI(bookingNo) {
+      if (!confirm(`ต้องการยกเลิกการจองห้องประชุม ${bookingNo} ใช่หรือไม่?`)) return;
+      try {
+        const res = await postApiRequest({
+          action: 'cancelMobileRoomBooking',
+          bookingNo: bookingNo,
+          lineUserId: state.lineUserId || '',
+          employeeId: state.currentUser ? state.currentUser.employeeCode : ''
+        });
+        if (res && (res.success || res.status === 'success')) {
+          showToast(res.message || 'ยกเลิกการจองห้องประชุมเรียบร้อยแล้ว');
+          await loadMobileRoomBookings();
+          checkMobileRoomConflictLive();
+        } else {
+          showToast((res && (res.error || res.message)) || 'ไม่สามารถยกเลิกการจองได้', 'error');
+        }
+      } catch (err) {
+        showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
+      }
+    }
+
     async function loadMobileRoomBookings() {
       const container = document.getElementById('mobileRoomBookingsList');
       if (!container) return;
       try {
         const res = await jsonpRequest({ action: 'getMobileRoomBookings' });
         const list = (res && res.data) ? res.data : [];
+        cachedRoomBookings = list;
         if (list.length === 0) {
           container.innerHTML = '<p class="text-slate-400 text-center py-2 text-xs">ยังไม่มีรายการจองห้องประชุม</p>';
           return;
         }
-        container.innerHTML = list.slice(0, 5).map(b => {
-          const st = String(b.Status || 'APPROVED').toUpperCase();
-          const badgeClass = st === 'APPROVED' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200';
-          const hasHR = String(b.RequireHRService).toUpperCase() === 'TRUE' || b.RequireHRService === true;
+        const myCode = state.currentUser ? String(state.currentUser.employeeCode || '').trim().toUpperCase() : '';
+        const nowMs = Date.now();
+        container.innerHTML = list.slice(0, 8).map(b => {
+          const st = String(b.Status || 'CONFIRMED').toUpperCase();
+          const badgeClass = (st === 'APPROVED' || st === 'CONFIRMED')
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+            : (st === 'CANCELLED' || st === 'REJECTED'
+                ? 'bg-slate-100 text-slate-500 border-slate-200'
+                : 'bg-amber-50 text-amber-700 border-amber-200');
+          const hasHR = String(b.RequireHRService || '').toUpperCase() === 'TRUE' || b.RequireHRService === true;
+          const hrSt = String(b.HRStatus || 'PENDING').toUpperCase();
+          const rmObj = cachedMeetingRooms.find(r => String(r.RoomId).toUpperCase() === String(b.RoomId || '').toUpperCase());
+          const roomDisplay = b.RoomName || (rmObj ? rmObj.RoomName : b.RoomId);
+          const isMine = myCode && myCode === String(b.EmployeeId || '').trim().toUpperCase();
+          const endMs = parseMobileThaiDateMs_(b.EndDateTime || b.StartDateTime);
+          const canCancel = isMine && st !== 'CANCELLED' && st !== 'REJECTED' && (isNaN(endMs) || endMs >= nowMs);
+
           return `
-            <div class="p-2.5 rounded-xl border border-slate-200 bg-white space-y-1">
-              <div class="flex items-center justify-between">
-                <span class="font-bold text-slate-800 text-xs">${b.MeetingTitle || 'การประชุม'}</span>
-                <span class="text-[10px] px-2 py-0.5 rounded-full border ${badgeClass} font-semibold">${st}</span>
+            <div class="p-2.5 rounded-xl border ${isMine ? 'border-indigo-200 bg-indigo-50/30' : 'border-slate-200 bg-white'} space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-bold text-slate-800 text-xs truncate">${b.MeetingTitle || 'การประชุม'}</span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full border ${badgeClass} font-semibold shrink-0">${st === 'CONFIRMED' ? 'ยืนยันแล้ว' : (st === 'CANCELLED' ? 'ยกเลิกแล้ว' : st)}</span>
               </div>
-              <p class="text-[11px] text-slate-600">ห้อง: <b class="text-slate-700">${b.RoomName || b.RoomId}</b> | ผู้จอง: ${b.EmployeeName || b.EmployeeId}</p>
-              <p class="text-[10px] text-slate-400">🕒 ${b.StartDateTime ? b.StartDateTime.replace('T', ' ') : '-'} ถึง ${b.EndDateTime ? b.EndDateTime.replace('T', ' ') : '-'}</p>
+              <p class="text-[11px] text-slate-600">ห้อง: <b class="text-slate-700">${roomDisplay}</b> | ผู้จอง: ${b.EmployeeName || b.EmployeeId}</p>
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-[10px] text-slate-400">🕒 ${b.StartDateTime ? String(b.StartDateTime).replace('T', ' ') : '-'} ถึง ${b.EndDateTime ? String(b.EndDateTime).replace('T', ' ') : '-'}</p>
+                ${canCancel ? `<button type="button" onclick="cancelMobileRoomBookingUI('${b.BookingNo}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold active:scale-95 transition shrink-0">ยกเลิกคิวนี้</button>` : ''}
+              </div>
               ${hasHR ? `
-                <div class="pt-0.5">
+                <div class="pt-0.5 flex flex-wrap gap-1">
                   <span class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 font-semibold">
-                    🤝 รับรองแขก: ${b.HRServices || 'บริการ HR'} ${b.GuestCount ? `(${b.GuestCount} ท่าน)` : ''}
+                    🤝 HR: ${b.HRServices || 'รับรองแขก'} ${b.GuestCount ? `(${b.GuestCount} ท่าน)` : ''}
                   </span>
+                  <span class="inline-flex items-center text-[10px] px-2 py-0.5 rounded-md font-bold ${hrSt === 'PREPARED' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200'}">
+                    ${hrSt === 'PREPARED' ? '✅ HR พร้อมแล้ว' : '⏳ รอ HR'}
+                  </span>
+                  ${b.DriverAckBy ? `<span class="inline-flex items-center text-[10px] px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200 font-bold">🚐 คนขับรับคิวแล้ว</span>` : ''}
                 </div>
               ` : ''}
             </div>
@@ -185,6 +314,7 @@
     // Vehicle Booking Module Logic (Supervisor Only)
     // ==========================================
     let cachedVehicles = [];
+    let cachedVehicleBookings = [];
     async function loadMobileVehicles() {
       const container = document.getElementById('mobileVehicleList');
       if (!container) return;
@@ -197,30 +327,41 @@
           container.innerHTML = '<div class="col-span-2 text-center text-xs text-slate-400 py-3">ไม่พบข้อมูลรถยนต์</div>';
           return;
         }
-        container.innerHTML = vehicles.map((v, idx) => {
-          const isSelected = idx === 0;
-          if (isSelected) {
-            document.getElementById('selectedVehicleId').value = v.VehicleId;
-          }
+        const firstAvail = vehicles.find(v => isMobileServiceResourceAvailable_(v.Status));
+        const defaultId = firstAvail ? firstAvail.VehicleId : '';
+        document.getElementById('selectedVehicleId').value = defaultId;
+
+        container.innerHTML = vehicles.map(v => {
+          const isAvail = isMobileServiceResourceAvailable_(v.Status);
+          const isSelected = isAvail && v.VehicleId === defaultId;
+          const isExec = String(v.RequireApproval || '').trim().toUpperCase() === 'TRUE';
+          const cardCls = !isAvail
+            ? 'p-3 rounded-2xl border border-rose-200 bg-slate-100/80 opacity-65 cursor-not-allowed text-left flex flex-col justify-between overflow-hidden'
+            : (isSelected
+                ? 'cursor-pointer p-3 rounded-2xl border border-sky-500 bg-sky-50/70 ring-2 ring-sky-200 shadow-sm text-left transition flex flex-col justify-between overflow-hidden'
+                : 'cursor-pointer p-3 rounded-2xl border border-slate-200 bg-white hover:border-slate-300 text-left transition flex flex-col justify-between overflow-hidden');
+
           return `
-            <div id="vehCard_${v.VehicleId}" onclick="selectMobileVehicle('${v.VehicleId}')" class="cursor-pointer p-3 rounded-2xl border ${isSelected ? 'border-sky-500 bg-sky-50/70 ring-2 ring-sky-200 shadow-sm' : 'border-slate-200 bg-white hover:border-slate-300'} text-left transition flex flex-col justify-between overflow-hidden">
+            <div id="vehCard_${v.VehicleId}" ${isAvail ? `onclick="selectMobileVehicle('${v.VehicleId}')"` : ''} class="${cardCls}">
               <div>
                 ${v.ImageUrl ? `
-                  <div class="w-full h-24 mb-2 rounded-xl overflow-hidden bg-slate-100 border border-slate-200/60">
+                  <div class="w-full h-24 mb-2 rounded-xl overflow-hidden bg-slate-100 border border-slate-200/60 ${isAvail ? '' : 'grayscale'}">
                     <img src="${v.ImageUrl}" alt="${v.BrandModel || v.Brand || ''}" class="w-full h-full ${v.ImageFit === 'contain' ? 'object-contain bg-slate-900' : 'object-cover'} ${v.ImageFocus === 'top' ? 'object-top' : (v.ImageFocus === 'bottom' ? 'object-bottom' : 'object-center')}">
                   </div>
                 ` : ''}
                 <div class="flex items-center justify-between gap-1">
                   <span class="text-xs font-bold text-slate-800 truncate">${v.BrandModel || v.Brand || v.VehicleId}</span>
-                  <span class="text-[10px] text-sky-700 bg-sky-100 px-1.5 py-0.5 rounded-md font-bold shrink-0">${v.SeatCapacity || v.Capacity || 4} ที่นั่ง</span>
+                  <span class="text-[10px] ${isAvail ? 'text-sky-700 bg-sky-100' : 'text-rose-700 bg-rose-100'} px-1.5 py-0.5 rounded-md font-bold shrink-0">${isAvail ? `${v.SeatCapacity || v.Capacity || 4} ที่นั่ง` : (v.Status || 'งดใช้')}</span>
                 </div>
                 <div class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono font-bold text-[10px] border border-slate-200">
                   <span>${v.PlateNumber || v.LicensePlate || v.VehicleId}</span>
                 </div>
               </div>
               <div class="mt-1 text-[10px] text-slate-400 flex items-center justify-between">
-                <span>${v.Type || v.Model || 'รถส่วนกลาง'}</span>
-                ${v.RequireApproval ? '<span class="text-[9px] font-bold text-amber-600 bg-amber-50 px-1 rounded">🇯🇵 รออนุมัติ</span>' : '<span class="text-[9px] font-bold text-emerald-600">อนุมัติทันที</span>'}
+                <span class="truncate">${v.Type || v.Model || 'รถส่วนกลาง'}</span>
+                ${!isAvail
+                  ? '<span class="text-[9px] font-bold text-rose-600 bg-rose-50 px-1 rounded shrink-0">🔧 งดใช้</span>'
+                  : (isExec ? '<span class="text-[9px] font-bold text-amber-600 bg-amber-50 px-1 rounded shrink-0">🇯🇵 รออนุมัติ</span>' : '<span class="text-[9px] font-bold text-emerald-600 shrink-0">อนุมัติทันที</span>')}
               </div>
             </div>
           `;
@@ -228,20 +369,85 @@
       } catch (err) {
         container.innerHTML = '<div class="col-span-2 text-center text-xs text-red-500 py-3">โหลดข้อมูลไม่สำเร็จ: ' + err.message + '</div>';
       }
-      loadMobileVehicleBookings();
+      await loadMobileVehicleBookings();
+      checkMobileVehicleConflictLive();
     }
 
     function selectMobileVehicle(vehId) {
+      const target = cachedVehicles.find(v => v.VehicleId === vehId);
+      if (target && !isMobileServiceResourceAvailable_(target.Status)) {
+        showToast(`รถยนต์คันนี้ไม่พร้อมให้บริการ (${target.Status})`, 'error');
+        return;
+      }
       document.getElementById('selectedVehicleId').value = vehId;
       cachedVehicles.forEach(v => {
         const card = document.getElementById(`vehCard_${v.VehicleId}`);
         if (!card) return;
+        if (!isMobileServiceResourceAvailable_(v.Status)) return;
         if (v.VehicleId === vehId) {
-          card.className = 'cursor-pointer p-3 rounded-xl border border-blue-500 bg-blue-50/70 ring-2 ring-blue-200 text-left transition';
+          card.className = 'cursor-pointer p-3 rounded-2xl border border-sky-500 bg-sky-50/70 ring-2 ring-sky-200 shadow-sm text-left transition flex flex-col justify-between overflow-hidden';
         } else {
-          card.className = 'cursor-pointer p-3 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-left transition';
+          card.className = 'cursor-pointer p-3 rounded-2xl border border-slate-200 bg-white hover:border-slate-300 text-left transition flex flex-col justify-between overflow-hidden';
         }
       });
+      checkMobileVehicleConflictLive();
+    }
+
+    function onMobileVehDriverModeChange(mode) {
+      const hint = document.getElementById('mobileVehDriverHint');
+      const lbl = document.getElementById('mobileVehDriverLabel');
+      const inp = document.getElementById('vehDriverName');
+      if (mode === 'COMPANY_DRIVER') {
+        if (hint) hint.classList.remove('hidden');
+        if (lbl) lbl.innerText = 'จุดรับ-ส่ง / หมายเหตุคนขับ';
+        if (inp) inp.placeholder = 'เช่น รับหน้าอาคาร 08:30';
+      } else {
+        if (hint) hint.classList.add('hidden');
+        if (lbl) lbl.innerText = 'ชื่อพนักงานขับรถ / ผู้ขับ';
+        if (inp) inp.placeholder = 'ขับเอง หรือระบุผู้ขับ';
+      }
+    }
+
+    function checkMobileVehicleConflictLive() {
+      const alertEl = document.getElementById('mobileVehicleConflictAlert');
+      if (!alertEl) return;
+      const vehId = document.getElementById('selectedVehicleId') ? document.getElementById('selectedVehicleId').value : '';
+      const startDateTime = document.getElementById('vehStartDateTime') ? document.getElementById('vehStartDateTime').value : '';
+      const endDateTime = document.getElementById('vehEndDateTime') ? document.getElementById('vehEndDateTime').value : '';
+      if (!vehId || !startDateTime || !endDateTime) {
+        alertEl.classList.add('hidden');
+        return;
+      }
+      const sMs = parseMobileThaiDateMs_(startDateTime.replace('T', ' '));
+      const eMs = parseMobileThaiDateMs_(endDateTime.replace('T', ' '));
+      if (isNaN(sMs) || isNaN(eMs)) {
+        alertEl.classList.add('hidden');
+        return;
+      }
+      if (eMs <= sMs) {
+        alertEl.innerText = '⚠️ วันเวลาสิ้นสุดต้องอยู่หลังวันเวลาเริ่มต้น';
+        alertEl.classList.remove('hidden');
+        return;
+      }
+      if (sMs < Date.now() - (15 * 60 * 1000)) {
+        alertEl.innerText = '⚠️ ไม่สามารถจองรถย้อนหลังได้ กรุณาเลือกวันเวลาในอนาคต';
+        alertEl.classList.remove('hidden');
+        return;
+      }
+      const conflict = (cachedVehicleBookings || []).find(b => {
+        if (String(b.VehicleId || '').toUpperCase() !== String(vehId).toUpperCase()) return false;
+        const st = String(b.Status || '').toUpperCase();
+        if (st === 'CANCELLED' || st === 'REJECTED') return false;
+        const bs = parseMobileThaiDateMs_(b.StartDateTime);
+        const be = parseMobileThaiDateMs_(b.EndDateTime);
+        return !isNaN(bs) && !isNaN(be) && (sMs < be && eMs > bs);
+      });
+      if (conflict) {
+        alertEl.innerText = `⚠️ เวลาชนกัน! รถคันนี้ติดคิวแล้วโดย ${conflict.EmployeeName || conflict.EmployeeId} (${conflict.Destination || '-'}) ช่วง ${conflict.StartDateTime} - ${conflict.EndDateTime}`;
+        alertEl.classList.remove('hidden');
+      } else {
+        alertEl.classList.add('hidden');
+      }
     }
 
     async function submitMobileVehicle(e) {
@@ -253,6 +459,8 @@
       const endDateTime = document.getElementById('vehEndDateTime').value;
       const passengers = document.getElementById('vehPassengers').value;
       const driver = document.getElementById('vehDriverName').value.trim();
+      const pickedMode = document.querySelector('input[name="mobileVehDriverMode"]:checked');
+      const driverMode = pickedMode ? pickedMode.value : 'SELF';
       const btn = document.getElementById('btnSubmitVehicle');
 
       if (!vehId) {
@@ -264,8 +472,17 @@
         return;
       }
 
-      if (new Date(endDateTime).getTime() <= new Date(startDateTime).getTime()) {
+      const startFmt = startDateTime.replace('T', ' ');
+      const endFmt = endDateTime.replace('T', ' ');
+      const sMs = parseMobileThaiDateMs_(startFmt);
+      const eMs = parseMobileThaiDateMs_(endFmt);
+
+      if (eMs <= sMs) {
         showToast('วันเวลาสิ้นสุดต้องอยู่หลังวันเวลาเริ่มต้น', 'error');
+        return;
+      }
+      if (sMs < Date.now() - (15 * 60 * 1000)) {
+        showToast('ไม่สามารถจองรถย้อนหลังได้', 'error');
         return;
       }
 
@@ -273,27 +490,34 @@
       btn.innerText = 'กำลังตรวจสอบและส่งคำขอ...';
 
       try {
-        const res = await jsonpRequest({
+        const res = await postApiRequest({
           action: 'submitMobileVehicleBooking',
+          lineUserId: state.lineUserId || '',
           employeeId: state.currentUser ? state.currentUser.employeeCode : '',
           employeeName: state.currentUser ? state.currentUser.fullName : '',
           department: state.currentUser ? state.currentUser.department : '',
           vehicleId: vehId,
           destination: dest,
           purpose: purpose,
-          startDateTime: startDateTime,
-          endDateTime: endDateTime,
+          startDateTime: startFmt,
+          endDateTime: endFmt,
           passengerCount: passengers,
-          driverName: driver || (state.currentUser ? state.currentUser.fullName : '')
+          driverMode: driverMode,
+          driverName: driverMode === 'COMPANY_DRIVER' ? (driver || 'ต้องการพนักงานขับรถของบริษัท') : (driver || 'ขับเอง')
         });
 
         if (res && (res.success || res.status === 'success')) {
-          showToast('ยื่นคำขอจองรถยนต์สำเร็จ!');
+          showToast(res.message || 'ยื่นคำขอจองรถยนต์สำเร็จ!');
           document.getElementById('vehDestination').value = '';
           document.getElementById('vehPurpose').value = '';
-          loadMobileVehicleBookings();
+          document.getElementById('vehDriverName').value = '';
+          const selfRad = document.querySelector('input[name="mobileVehDriverMode"][value="SELF"]');
+          if (selfRad) selfRad.checked = true;
+          onMobileVehDriverModeChange('SELF');
+          await loadMobileVehicleBookings();
+          checkMobileVehicleConflictLive();
         } else {
-          showToast(res.error || res.message || 'การจองรถล้มเหลว หรือมีเวลาซ้อนทับ', 'error');
+          showToast((res && (res.error || res.message)) || 'การจองรถล้มเหลว หรือมีเวลาซ้อนทับ', 'error');
         }
       } catch (err) {
         showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
@@ -303,27 +527,75 @@
       }
     }
 
+    async function cancelMobileVehicleBookingUI(bookingNo) {
+      if (!confirm(`ต้องการยกเลิกการจองรถ ${bookingNo} ใช่หรือไม่?`)) return;
+      try {
+        const res = await postApiRequest({
+          action: 'cancelMobileVehicleBooking',
+          bookingNo: bookingNo,
+          lineUserId: state.lineUserId || '',
+          employeeId: state.currentUser ? state.currentUser.employeeCode : ''
+        });
+        if (res && (res.success || res.status === 'success')) {
+          showToast(res.message || 'ยกเลิกการจองรถเรียบร้อยแล้ว');
+          await loadMobileVehicleBookings();
+          checkMobileVehicleConflictLive();
+        } else {
+          showToast((res && (res.error || res.message)) || 'ไม่สามารถยกเลิกการจองรถได้', 'error');
+        }
+      } catch (err) {
+        showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
+      }
+    }
+
     async function loadMobileVehicleBookings() {
       const container = document.getElementById('mobileVehicleBookingsList');
       if (!container) return;
       try {
         const res = await jsonpRequest({ action: 'getMobileVehicleBookings' });
         const list = (res && res.data) ? res.data : [];
+        cachedVehicleBookings = list;
         if (list.length === 0) {
           container.innerHTML = '<p class="text-slate-400 text-center py-2 text-xs">ยังไม่มีรายการจองรถยนต์</p>';
           return;
         }
-        container.innerHTML = list.slice(0, 5).map(b => {
+        const myCode = state.currentUser ? String(state.currentUser.employeeCode || '').trim().toUpperCase() : '';
+        const nowMs = Date.now();
+        container.innerHTML = list.slice(0, 8).map(b => {
           const st = String(b.Status || 'PENDING').toUpperCase();
-          const badgeClass = st === 'APPROVED' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : (st === 'REJECTED' ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-amber-50 text-amber-700 border-amber-200');
+          const badgeClass = (st === 'APPROVED' || st === 'CONFIRMED')
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+            : (st === 'REJECTED'
+                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                : (st === 'CANCELLED' ? 'bg-slate-100 text-slate-500 border-slate-200' : 'bg-amber-50 text-amber-700 border-amber-200'));
+          const stLabel = st === 'APPROVED' ? 'อนุมัติแล้ว' : (st === 'PENDING_APPROVAL' ? 'รออนุมัติ' : (st === 'CANCELLED' ? 'ยกเลิกแล้ว' : (st === 'REJECTED' ? 'ไม่อนุมัติ' : st)));
+          const vehObj = cachedVehicles.find(v => String(v.VehicleId).toUpperCase() === String(b.VehicleId || '').toUpperCase());
+          const plate = b.VehicleLicensePlate || (vehObj ? (vehObj.PlateNumber || vehObj.LicensePlate) : '');
+          const brand = b.VehicleBrandModel || (vehObj ? (vehObj.BrandModel || vehObj.Brand) : b.VehicleId);
+          const vehDisplay = plate ? `${brand} (${plate})` : brand;
+          const isMine = myCode && myCode === String(b.EmployeeId || '').trim().toUpperCase();
+          const endMs = parseMobileThaiDateMs_(b.EndDateTime || b.StartDateTime);
+          const canCancel = isMine && st !== 'CANCELLED' && st !== 'REJECTED' && (isNaN(endMs) || endMs >= nowMs);
+          const isCompDrv = String(b.DriverMode || '').toUpperCase() === 'COMPANY_DRIVER' || String(b.DriverName || '').includes('คนขับรถของบริษัท');
+
           return `
-            <div class="p-2.5 rounded-xl border border-slate-200 bg-white space-y-1">
-              <div class="flex items-center justify-between">
-                <span class="font-bold text-slate-800 text-xs">${b.Destination || 'เดินทาง'}</span>
-                <span class="text-[10px] px-2 py-0.5 rounded-full border ${badgeClass} font-semibold">${st}</span>
+            <div class="p-2.5 rounded-xl border ${isMine ? 'border-sky-200 bg-sky-50/30' : 'border-slate-200 bg-white'} space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-bold text-slate-800 text-xs truncate">${b.Destination || 'เดินทาง'}</span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full border ${badgeClass} font-semibold shrink-0">${stLabel}</span>
               </div>
-              <p class="text-[11px] text-slate-600">รถ: <b class="text-slate-700">${b.VehicleLicensePlate || b.VehicleId}</b> | ผู้จอง: ${b.EmployeeName || b.EmployeeId}</p>
-              <p class="text-[10px] text-slate-400">🕒 ${b.StartDateTime ? b.StartDateTime.replace('T', ' ') : '-'} ถึง ${b.EndDateTime ? b.EndDateTime.replace('T', ' ') : '-'}</p>
+              <p class="text-[11px] text-slate-600">รถ: <b class="text-slate-700">${vehDisplay}</b> | ผู้จอง: ${b.EmployeeName || b.EmployeeId}</p>
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-[10px] text-slate-400">🕒 ${b.StartDateTime ? String(b.StartDateTime).replace('T', ' ') : '-'} ถึง ${b.EndDateTime ? String(b.EndDateTime).replace('T', ' ') : '-'}</p>
+                ${canCancel ? `<button type="button" onclick="cancelMobileVehicleBookingUI('${b.BookingNo}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold active:scale-95 transition shrink-0">ยกเลิกคิวนี้</button>` : ''}
+              </div>
+              ${isCompDrv ? `
+                <div class="pt-0.5">
+                  ${b.DriverAckBy
+                    ? `<span class="inline-flex items-center text-[10px] px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">✅ คนขับรับคิวแล้ว: ${b.DriverAckBy}</span>`
+                    : `<span class="inline-flex items-center text-[10px] px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 font-bold">👨‍✈️ ขอคนขับบริษัท (รอรับคิว)</span>`}
+                </div>
+              ` : ''}
             </div>
           `;
         }).join('');
